@@ -1,0 +1,27 @@
+# Configuración local del equipo
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Compilación
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+
+# Claves y secretos: nunca se suben
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+.env
+
+# Bocetos y pruebas
+/*.gif
+/*.png
+__pycache__/

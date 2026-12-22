@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo del icono: versión clara (la oscura está en drawable-night) -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/logo_light" android:filter="true" />
