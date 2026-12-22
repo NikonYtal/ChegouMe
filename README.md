@@ -15,6 +15,12 @@ App Android gratuita para moverse en bus por Vigo: cuánto le falta al bus, por 
 - **Avisos** de calles cortadas, obras e incidencias de tráfico.
 - Modo claro, modo oscuro y ahorro de batería.
 
+## Descargar
+
+Baja el archivo `.apk` de la [última versión](https://github.com/NikonYtal/ChegouMe/releases/latest) y ábrelo en el móvil. Android te pedirá permiso para instalar aplicaciones desde el navegador.
+
+Necesitas Android 7.0 o posterior y un móvil de 64 bits (ARM), como casi todos los actuales.
+
 ## Compilar
 
 Necesitas Android Studio, o el SDK de Android y un JDK. Funciona desde Android 7.0 (API 24).

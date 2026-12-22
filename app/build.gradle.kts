@@ -1,16 +1,25 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Firma de publicación: se guarda fuera del proyecto y nunca se sube. Sin ella se firma con la clave de depuración.
+val signing = Properties().apply {
+    val path = providers.gradleProperty("chegoume.signing").getOrElse("${System.getProperty("user.home")}/ChegouMe-firma/keystore.properties")
+    val text = providers.fileContents(layout.projectDirectory.file(path)).asText.orNull
+    if (text != null) load(text.reader())
+}
+
 android {
-    namespace = "com.example.myapplication"
+    namespace = "io.github.nikonytal.chegoume"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.myapplication"
+        applicationId = "io.github.nikonytal.chegoume"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -22,9 +31,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (signing.containsKey("storeFile")) create("chegoume") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")   // firmado con la clave de depuración (instalable directamente)
+            signingConfig = signingConfigs.findByName("chegoume") ?: signingConfigs.getByName("debug")
             optimization {
                 enable = true
                 keepRules {
