@@ -39,10 +39,6 @@ fun heartPath(w: Float, h: Float) = Path().apply {
 
 private val HEART = Color(0xFFFF5C6E)
 
-/**
- * Corazón de favoritos. Al guardar se llena desde la punta, da un latido y suelta seis chispas; al quitar se vacía y se encoge un instante.
- * Todo se dibuja en un solo lienzo: no cuesta nada cuando está quieto.
- */
 @Composable
 fun HeartIcon(filled: Boolean, outline: Color = Color.White) {
     val fill = remember { Animatable(if (filled) 1f else 0f) }

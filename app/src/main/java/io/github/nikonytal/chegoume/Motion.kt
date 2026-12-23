@@ -72,37 +72,30 @@ import kotlin.math.hypot
 import kotlin.math.sign
 import kotlin.math.sin
 
-/** Estado compartido de las animaciones de la app. Con ahorro de batería (o las animaciones del móvil quitadas) todo va directo a su sitio. */
 object Motion {
-    /** Apertura: 0 = logo en el centro, 1 = cada cosa en su sitio. */
     val pill = Animatable(0f)
     val bar = Animatable(0f)
-    var opened by mutableStateOf(false)      // el logo ya ha aterrizado
+    var opened by mutableStateOf(false)
         private set
-    var revealed by mutableStateOf(false)    // el mapa ya se ve
+    var revealed by mutableStateOf(false)
         private set
 
     var mapReady by mutableStateOf(false)
 
-    /** Pestaña Mapa a la vista: las vallas no caen mientras no se miran. */
     var mapShown by mutableStateOf(true)
 
-    /** Tocar una pestaña: el contenido de esa página entra en cascada. */
     var page = -1
     val tick = mutableIntStateOf(0)
     fun enter(p: Int) { page = p; tick.intValue++ }
 
-    /** Número de línea que vuela de la ficha al rótulo de la ruta. */
     class Flight(val line: String, val from: Rect)
     var flight by mutableStateOf<Flight?>(null)
     var badgeFrom: Rect? = null
     var badgeTo by mutableStateOf<Rect?>(null)
 
-    /** Sube cada vez que caen vallas nuevas: el triángulo se agita. */
     val shake = mutableIntStateOf(0)
 
     private var calmSeen = false; private var calmAt = 0L; private var calmVersion = -1
-    /** Se pregunta al sistema como mucho cada 3 segundos: lo miran muchas piezas a la vez. */
     fun calm(c: Context): Boolean {
         val now = android.os.SystemClock.elapsedRealtime(); val v = liteVersion.intValue
         if (v != calmVersion || now - calmAt > 3000 || calmAt == 0L) {
@@ -117,16 +110,12 @@ object Motion {
     internal fun land() { opened = true }
 }
 
-/** Muelle amortiguado: de 0 a 1 pasándose un poco. [f] rebotes por segundo, [d] lo rápido que se calma. */
 fun springAt(t: Double, f: Double = 2.0, d: Double = 7.0): Float = if (t <= 0) 0f else (1 - exp(-d * t) * cos(2 * PI * f * t)).toFloat()
 fun part(v: Float, a: Float, b: Float) = ((v - a) / (b - a)).coerceIn(0f, 1f)
 fun mix(a: Float, b: Float, p: Float) = a + (b - a) * p
 
-// ---------------------------------------------------------------- Apertura
-
 private const val START = 5.15f
 
-/** El aro del logo se enciende, el logo vuela a su sitio y la app aparece detrás desde el centro. Solo al abrir desde cero. */
 @Composable
 fun Splash() {
     if (Motion.opened) return
@@ -136,11 +125,10 @@ fun Splash() {
     val fly = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         if (Motion.calm(context)) { Motion.skipIntro(); return@LaunchedEffect }
-        // Se deja pasar el trabajo del arranque para que no se coma la animación: se espera a tres fotogramas seguidos a buen ritmo
         val t0 = withFrameNanos { it }; var last = t0; var good = 0
         while (good < 3 && last - t0 < 700_000_000L) { val n = withFrameNanos { it }; good = if (n - last < 24_000_000L) good + 1 else 0; last = n }
         ring.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-        kotlinx.coroutines.withTimeoutOrNull(600) { androidx.compose.runtime.snapshotFlow { Motion.mapReady }.first { it } }   // que detrás ya haya mapa
+        kotlinx.coroutines.withTimeoutOrNull(600) { androidx.compose.runtime.snapshotFlow { Motion.mapReady }.first { it } }
         launch { delay(300); Motion.reveal(); launch { delay(60); Motion.bar.animateTo(1f, tween(520, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) } }
         fly.animateTo(1f, tween(580, easing = FastOutSlowInEasing))
         launch { Motion.pill.animateTo(1f, spring(0.68f, 320f)); Motion.land() }
@@ -157,8 +145,8 @@ fun Splash() {
         hole.addRect(Rect(Offset.Zero, size))
         if (open > 0f) hole.addOval(Rect(center, open * hypot(size.width, size.height) * 0.62f))
         if (open < 1f) drawPath(hole, ground)
-        if (Motion.pill.value > 0f) return@Canvas   // ya lo pinta la píldora
-        val s = mix(START, 1f, f)   // empieza como el logo con el que el móvil abre la app
+        if (Motion.pill.value > 0f) return@Canvas
+        val s = mix(START, 1f, f)
         val c = Offset(mix(size.width / 2, 41.dp.toPx(), f), mix(size.height / 2, top + 35.dp.toPx(), f) - 34.dp.toPx() * sin(PI.toFloat() * f))
         val r = 15.5.dp.toPx() * s
         round.rewind(); round.addOval(Rect(c, r))
@@ -168,7 +156,6 @@ fun Splash() {
     }
 }
 
-/** Entrada por partes de una página al tocar su pestaña: cada pieza llega un poco después que la de encima. */
 fun Modifier.cascade(page: Int, index: Int): Modifier = composed {
     val tick = Motion.tick.intValue
     val seen = remember { intArrayOf(tick) }
@@ -186,9 +173,6 @@ fun Modifier.cascade(page: Int, index: Int): Modifier = composed {
     }
 }
 
-// ---------------------------------------------------------------- Textos que se mueven
-
-/** El texto sube letra a letra desde su línea. */
 @Composable
 fun RisingText(text: String, progress: () -> Float, modifier: Modifier = Modifier, style: TextStyle, maxLines: Int) {
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
@@ -213,7 +197,6 @@ fun RisingText(text: String, progress: () -> Float, modifier: Modifier = Modifie
     )
 }
 
-/** Minutos que ruedan como un contador: al entrar bajan unos cuantos hasta el valor y después pasan de uno a otro. */
 @Composable
 fun RollingNumber(value: Int, prefix: String, go: Boolean, style: TextStyle, modifier: Modifier = Modifier) {
     val calm = Motion.calm(LocalContext.current)
@@ -238,14 +221,12 @@ fun RollingNumber(value: Int, prefix: String, go: Boolean, style: TextStyle, mod
     }
 }
 
-/** Un texto corto que rueda cuando cambia. */
 @Composable
 fun RollText(text: String, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) = AnimatedContent(
     text, modifier, label = "rueda", contentAlignment = Alignment.CenterEnd,
     transitionSpec = { (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(300))) togetherWith (slideOutVertically(tween(380, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(220))) },
 ) { content(it) }
 
-/** "Ya": salta al aparecer y respira tres veces. */
 @Composable
 fun NowText(color: Color, style: TextStyle) {
     val s = remember { Animatable(0.3f) }
@@ -256,15 +237,12 @@ fun NowText(color: Color, style: TextStyle) {
     Text("Ya", color = color, style = style, modifier = Modifier.fastFrames().graphicsLayer { scaleX = s.value; scaleY = s.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.8f, 0.5f) })
 }
 
-// ---------------------------------------------------------------- Número de línea
-
 @Composable
 fun LinePill(line: String, modifier: Modifier = Modifier) = Box(
     modifier.height(30.dp).widthIn(min = 48.dp).clip(CircleShape).background(colorFor(line)).padding(horizontal = 10.dp),
     contentAlignment = Alignment.Center,
 ) { Text(line, color = Color(0xFF17181C), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 
-/** El número de línea, en vuelo de la ficha al rótulo. Sigue a su destino aunque el rótulo aún se esté colocando. */
 @Composable
 fun FlyingBadge() {
     val f = Motion.flight ?: return

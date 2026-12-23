@@ -7,7 +7,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Paleta VigoBus: azul marino de la barra, azul de las líneas, verde "lo más rápido" y ámbar de espera.
 private val Navy = Color(0xFF0F1830)
 private val NavyDeep = Color(0xFF0A1122)
 private val NavyCard = Color(0xFF1B2644)
@@ -80,7 +79,6 @@ fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    // Sin colores del fondo de pantalla (Android 12+): la app usa siempre su propia paleta.
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography,

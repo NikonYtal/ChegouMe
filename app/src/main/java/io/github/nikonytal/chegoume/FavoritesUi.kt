@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** Fotos borrosas de calles de Vigo. Cada parada lleva siempre la misma, y entre las favoritas no se repiten mientras haya de sobra. */
 object StreetPhotos {
     private val all = intArrayOf(
         R.drawable.calle_1, R.drawable.calle_2, R.drawable.calle_3, R.drawable.calle_4, R.drawable.calle_5,
@@ -70,7 +69,6 @@ object StreetPhotos {
     private fun index(c: Context, id: Int) = prefs(c).getInt("$id", -1).let { if (it in all.indices) it else usual(id) }
     fun of(c: Context, id: Int) = all[index(c, id)]
 
-    /** Reparte las fotos entre las favoritas: la que ya tiene una la conserva. */
     fun share(c: Context, ids: List<Int>) {
         val p = prefs(c); val used = IntArray(all.size); val edit = p.edit(); var changed = false
         val (old, new) = ids.partition { p.getInt("$it", -1) in all.indices }
@@ -84,7 +82,6 @@ object StreetPhotos {
     }
 }
 
-/** "Avda. de Galicia (Parque Cruce Balbarda)" -> calle y detalle. */
 fun splitName(name: String): Pair<String, String?> {
     val i = name.indexOf(" (")
     if (i > 0) return name.substring(0, i).trim() to name.substring(i + 2).trim().trimEnd(')').ifBlank { null }
@@ -134,7 +131,6 @@ private fun AddStop(text: String, modifier: Modifier, onClick: () -> Unit) {
 
 @Composable
 private fun FavoriteCard(stop: Stop, rows: Int, modifier: Modifier, onOpen: () -> Unit, onShowMap: () -> Unit, onRemove: () -> Unit) {
-    // El corazón se vacía y después la tarjeta se va; si se vuelve a tocar antes, se queda
     var keep by remember(stop.id) { mutableStateOf(true) }
     val remove by rememberUpdatedState(onRemove)
     LaunchedEffect(keep) { if (!keep) { delay(650); remove() } }
@@ -196,7 +192,6 @@ private fun Glass(label: String, onClick: () -> Unit, content: @Composable () ->
     contentAlignment = Alignment.Center,
 ) { content() }
 
-/** Un bus de la tarjeta: línea, destino y minutos. Cuando está llegando, la fila se enciende en verde. */
 @Composable
 private fun FavoriteBus(bus: Bus, theoretical: Boolean) {
     val here = bus.minutes < 1

@@ -15,18 +15,14 @@ import java.io.IOException
 
 private const val HOST = "tiles.openfreemap.org"
 
-/**
- * De dónde sale el mapa: si la tesela (o las letras) va dentro de la app (assets/mapa: Vigo, ver tools/build_offline_map.py)
- * se sirve de ahí, sin internet; si no, se descarga de OpenFreeMap. MapLibre guarda lo descargado en su caché.
- */
 private class MapTiles(private val context: Context) : Interceptor {
-    @Volatile private var planet: String? = null   // dirección del mapa mundial; cambia con cada versión que publica OpenFreeMap
+    @Volatile private var planet: String? = null
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val req = chain.request()
         if (req.url.host != HOST) return chain.proceed(req)
         val seg = req.url.pathSegments
-        val tile = seg.size == 5 && seg[0] == "planet" && seg[1].startsWith("app")   // "app", "app1"... (ver StopMap)
+        val tile = seg.size == 5 && seg[0] == "planet" && seg[1].startsWith("app")
         val asset = when {
             tile -> "mapa/t/${seg[2]}/${seg[3]}/${seg[4]}"
             seg.size == 3 && seg[0] == "fonts" -> "mapa/letras/${seg[1]}/${seg[2]}"
@@ -60,17 +56,13 @@ private class MapTiles(private val context: Context) : Interceptor {
 
 private var installed = false
 
-/** Alguna tesela no se pudo descargar (MapLibre no la vuelve a pedir por su cuenta). */
 @Volatile private var missed = false
 
-/** Sube cuando vuelve internet y faltaban trozos de mapa: StopMap lo vuelve a cargar. */
 val mapReload = androidx.compose.runtime.mutableIntStateOf(0)
 
-/** Hay que llamarlo antes de crear el mapa. */
 fun installMapTiles(context: Context) {
     if (installed) return
     installed = true
-    // Sin internet MapLibre ni siquiera pide las teselas, y las de Vigo las tenemos aquí: que pida siempre
     org.maplibre.android.MapLibre.setConnected(true)
     val main = android.os.Handler(android.os.Looper.getMainLooper())
     val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
@@ -80,7 +72,7 @@ fun installMapTiles(context: Context) {
                 main.postDelayed({ if (missed) { missed = false; mapReload.intValue++ } }, 2000)
             }
         })
-    } catch (e: RuntimeException) { /* sin avisos de red: lo que falte se pide al mover el mapa */ }
+    } catch (e: RuntimeException) { }
     HttpRequestUtil.setOkHttpClient(
         OkHttpClient.Builder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 20 })
             .addInterceptor(MapTiles(context.applicationContext)).build(),

@@ -13,7 +13,6 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Autobús "en 3D" dibujado como prisma en perspectiva: un sprite por orientación (36 pasos de 10°). */
 const val BUS_HEADINGS = 36
 
 private const val TILT = 0.55f
@@ -31,7 +30,6 @@ fun busSprite(bucket: Int, density: Float, braking: Boolean = false): Bitmap {
     val k = density * 0.95f
     val cx = size / 2f
     val cy = size / 2f + 6 * density
-    // El bucket es el rumbo que se ve en pantalla; como el suelo está comprimido en vertical (TILT), se corrige para que el bus quede alineado con la línea
     val screenAng = (bucket * 2 * PI / BUS_HEADINGS).toFloat()
     val hd = atan2(sin(screenAng) / TILT, cos(screenAng))
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -73,7 +71,7 @@ fun busSprite(bucket: Int, density: Float, braking: Boolean = false): Bitmap {
                     2 -> {
                         quad(pt(i, .12f, h * .5f), pt(i, .88f, h * .5f), pt(i, .88f, h * .8f), pt(i, .12f, h * .8f), Color.rgb(36, 52, 71))
                         val tail = if (braking) Color.rgb(255, 30, 30) else Color.rgb(226, 75, 74)
-                        if (braking) for (t in floatArrayOf(.14f, .86f)) {   // resplandor de las luces de freno
+                        if (braking) for (t in floatArrayOf(.14f, .86f)) {
                             val q = pt(i, t, h * .22f)
                             p.shader = android.graphics.RadialGradient(q.x, q.y, 9 * k, Color.argb(210, 255, 40, 40), Color.argb(0, 255, 40, 40), android.graphics.Shader.TileMode.CLAMP)
                             c.drawCircle(q.x, q.y, 9 * k, p); p.shader = null
@@ -89,7 +87,6 @@ fun busSprite(bucket: Int, density: Float, braking: Boolean = false): Bitmap {
 
     val orange = Color.rgb(245, 124, 0)
     val tyre = Color.rgb(21, 24, 27)
-    // Ruedas redondas, solo en el lado que mira a la cámara (las del lado oculto las tapa la carrocería)
     box(0f, 0f, BUS_W, BUS_L, BUS_H, BUS_LIFT, orange, true, true)
     val r = 4.6f
     for (v in floatArrayOf(-1f, 1f)) {
@@ -110,13 +107,8 @@ fun busSprite(bucket: Int, density: Float, braking: Boolean = false): Bitmap {
     return bmp
 }
 
-/** Sube cada vez que cambia el modo de ahorro de batería: el mapa se reconfigura al momento. */
 val liteVersion = androidx.compose.runtime.mutableIntStateOf(0)
 
-/**
- * Modo ligero (bus sencillo en vez del 3D, sin buses moviéndose): según Ajustes → Ahorro de batería.
- * Automático: móvil de poca RAM (menos de ~2 GB) o ahorro de batería del sistema activado.
- */
 fun isLowEndDevice(context: Context): Boolean {
     when (context.getSharedPreferences("ajustes", Context.MODE_PRIVATE).getString("ahorro", "Auto")) {
         "On" -> return true
@@ -129,7 +121,6 @@ fun isLowEndDevice(context: Context): Boolean {
     return am.isLowRamDevice || mi.totalMem < 1_750_000_000L || pm.isPowerSaveMode
 }
 
-/** Ahorro de batería puesto, en Ajustes o (en Automático) en el propio móvil. */
 fun savingBattery(context: Context): Boolean = when (context.getSharedPreferences("ajustes", Context.MODE_PRIVATE).getString("ahorro", "Auto")) {
     "On" -> true
     "Off" -> false

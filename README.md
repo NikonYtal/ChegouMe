@@ -15,6 +15,7 @@ App Android gratuita para moverse en bus por Vigo: cuánto le falta al bus, por 
 - **Mapa** con las paradas y el recorrido de cada línea.
 - **Cómo llegar** de un punto a otro, a pie y en bus, con transbordos.
 - **Favoritos** con sus próximos buses.
+- **Lector de QR** para abrir una parada desde el código de la marquesina.
 - **Avisos** de calles cortadas, obras e incidencias de tráfico.
 - Modo claro, modo oscuro y ahorro de batería.
 
@@ -49,4 +50,5 @@ El **código** está bajo licencia [MIT](LICENSE). Los datos y recursos incluido
 | Mapa y calles | © OpenStreetMap contributors, [OpenFreeMap](https://openfreemap.org), © OpenMapTiles | ODbL y las de cada proyecto |
 | Fotos de calles (`calle_*.webp`), recortadas y difuminadas | EAPI y lolailo / Mapillary | CC BY-SA 4.0 |
 | Iconos | [Phosphor](https://phosphoricons.com) | MIT |
+| Lector de códigos QR | [ZXing](https://github.com/zxing/zxing) | Apache 2.0 |
 | Letra Plus Jakarta Sans | [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) | OFL 1.1 |

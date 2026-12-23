@@ -103,17 +103,16 @@ private fun colorOf(k: NoticeKind) = when (k) {
     NoticeKind.Bus -> Color(0xFF2360E0)
 }
 
-/** Dibujo del aviso en el mapa: una valla con franjas para las calles cortadas; una chapa redonda con su icono para lo demás. */
 fun noticeSprite(k: NoticeKind, density: Float): Bitmap {
     val u = density
     val b = Bitmap.createBitmap((44 * u).toInt(), (44 * u).toInt(), Bitmap.Config.ARGB_8888)
     val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val steel = 0xFF39425A.toInt(); val white = 0xFFFFFFFF.toInt()
     if (k == NoticeKind.Closed) {
-        p.color = 0x40000000; c.drawOval(RectF(4 * u, 36 * u, 40 * u, 42 * u), p)                // sombra en el suelo
+        p.color = 0x40000000; c.drawOval(RectF(4 * u, 36 * u, 40 * u, 42 * u), p)
         p.color = steel
-        for (x in floatArrayOf(9f, 31f)) c.drawRoundRect(RectF(x * u, 12 * u, (x + 4) * u, 39 * u), 1.5f * u, 1.5f * u, p)   // patas
-        for ((top, h) in listOf(14f to 10f, 27f to 7f)) {                                       // dos tablones con franjas
+        for (x in floatArrayOf(9f, 31f)) c.drawRoundRect(RectF(x * u, 12 * u, (x + 4) * u, 39 * u), 1.5f * u, 1.5f * u, p)
+        for ((top, h) in listOf(14f to 10f, 27f to 7f)) {
             val r = RectF(2 * u, top * u, 42 * u, (top + h) * u)
             val board = Path().apply { addRoundRect(r, 2.5f * u, 2.5f * u, Path.Direction.CW) }
             c.save(); c.clipPath(board)
@@ -127,7 +126,7 @@ fun noticeSprite(k: NoticeKind, density: Float): Bitmap {
             c.restore()
             p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f * u; p.color = steel; c.drawPath(board, p); p.style = Paint.Style.FILL
         }
-        for (x in floatArrayOf(11f, 33f)) {                                                     // luces
+        for (x in floatArrayOf(11f, 33f)) {
             p.color = steel; c.drawCircle(x * u, 10 * u, 4.2f * u, p)
             p.color = 0xFFFFB020.toInt(); c.drawCircle(x * u, 10 * u, 3f * u, p)
         }
@@ -155,11 +154,9 @@ private fun whenText(n: Notice, now: Long): String {
     }
 }
 
-/** Botón redondo de avisos, con cuántos hay ahora mismo. */
 @Composable
 fun NoticesButton(backdrop: Backdrop?, count: Int, onClick: () -> Unit) {
     val calm = Motion.calm(LocalContext.current)
-    // Se agita cuando caen vallas nuevas; al abrirse, el botón se convierte en la lista
     val shake = remember { Animatable(1f) }; val tick = Motion.shake.intValue; val seen = remember { intArrayOf(tick) }
     LaunchedEffect(tick) { if (seen[0] != tick) { seen[0] = tick; if (!calm) { delay(260); shake.snapTo(0f); shake.animateTo(1f, tween(1100, easing = LinearEasing)) } } }
     val pop = remember { Animatable(1f) }; val last = remember { intArrayOf(count) }
@@ -177,12 +174,10 @@ fun NoticesButton(backdrop: Backdrop?, count: Int, onClick: () -> Unit) {
     }
 }
 
-/** Desplegable de avisos: sale del botón y queda al alcance del pulgar. [onShow] lleva el mapa hasta el aviso. */
 @Composable
 fun NoticesPanel(modifier: Modifier, maxHeight: Dp, now: Long, onShow: (Notice) -> Unit) {
     BackHandler(enabled = Notices.open) { Notices.open = false }
     LaunchedEffect(Notices.open) { if (Notices.open) { launch { Notices.refreshBus() }; Notices.refreshTraffic(60_000L) } }
-    // El botón crece hasta ser la lista (y al cerrar vuelve a ser el botón)
     val calm = Motion.calm(LocalContext.current)
     LaunchedEffect(Notices.open) {
         val to = if (Notices.open) 1f else 0f
@@ -194,7 +189,6 @@ fun NoticesPanel(modifier: Modifier, maxHeight: Dp, now: Long, onShow: (Notice) 
         val today = Notices.traffic.filter { it.stage(now) == 0 }.sortedWith(compareBy<Notice>({ it.kind.ordinal }, { -it.start }))
         val soon = Notices.traffic.filter { it.stage(now) == 1 }.sortedBy { it.start }
         val state = rememberLazyListState()
-        // Al tocar una valla del mapa, la lista se abre por ese aviso
         LaunchedEffect(Unit) { val i = today.indexOfFirst { it.id == Notices.picked }; if (i >= 0) state.scrollToItem(i + 1) }
         Column(
             Modifier.fillMaxWidth().heightIn(max = maxHeight).onGloballyPositioned { place = it.boundsInRoot() }.fastFrames()
@@ -239,7 +233,6 @@ fun NoticesPanel(modifier: Modifier, maxHeight: Dp, now: Long, onShow: (Notice) 
 private fun NoticeRow(n: Notice, index: Int, now: Long, ink: Color, muted: Color, onShow: (Notice) -> Unit) {
     val open = Notices.picked == n.id
     val time = whenText(n, now)
-    // Las primeras filas entran en cascada mientras se abre la lista
     val calm = Motion.calm(LocalContext.current)
     val enter = remember { Animatable(if (calm || index > 6 || Notices.morph.value > 0.95f) 1f else 0f) }
     LaunchedEffect(Unit) { if (enter.value < 1f) { delay(110L + 65L * index); enter.animateTo(1f, spring(0.5f, 260f)) } }
@@ -270,13 +263,10 @@ private fun NoticeRow(n: Notice, index: Int, now: Long, ink: Color, muted: Color
     }
 }
 
-
-/** Tarjeta propia del aviso que se ha tocado en el mapa (sin pasar por la lista de avisos). */
 @Composable
 fun NoticeCard(modifier: Modifier, maxHeight: Dp, now: Long) {
     BackHandler(enabled = Notices.card != null) { Notices.card = null }
     val shown = Notices.card?.let { id -> Notices.traffic.firstOrNull { it.id == id } }
-    // Se recuerda el último para que la tarjeta pueda salir con su animación
     var last by remember { mutableStateOf<Notice?>(null) }
     if (shown != null) last = shown
     val calm = Motion.calm(LocalContext.current)

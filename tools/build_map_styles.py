@@ -23,25 +23,21 @@ OUT = os.path.join(HERE, "..", "app", "src", "main", "assets")
 base = json.load(open(os.path.join(HERE, "openfreemap_liberty.json"), encoding="utf-8"))
 layers = {l["id"]: l for l in base["layers"]}
 
-
 def zoom_size(*pairs):
     flat = [v for p in pairs for v in p]
     return ["interpolate", ["linear"], ["zoom"], *flat]
 
-
 def tweak(style):
     L = {l["id"]: l for l in style["layers"]}
 
-    # --- Calles pequeñas: sin nombres en callejones/pistas; las de barrio, solo de cerca
     m = L["highway-name-minor"]
     m["filter"] = ["all", ["match", ["geometry-type"], ["LineString", "MultiLineString"], True, False],
                    ["==", ["get", "class"], "minor"]]
     m["minzoom"] = 15.5
     m["layout"]["text-size"] = zoom_size((15.5, 10), (18, 12.5))
-    m["layout"]["symbol-spacing"] = 500          # el nombre no se repite cada pocos metros
+    m["layout"]["symbol-spacing"] = 500
     m["layout"]["text-padding"] = 8
 
-    # --- Calles principales: más grandes y en negrita
     M = L["highway-name-major"]
     M["layout"]["text-font"] = ["Noto Sans Bold"]
     M["layout"]["text-size"] = zoom_size((12, 11), (15, 14), (18, 18))
@@ -49,11 +45,9 @@ def tweak(style):
     M["paint"]["text-color"] = "#3d3d3d"
     M["paint"]["text-halo-width"] = 1.5
 
-    # --- Senderos
     L["highway-name-path"]["layout"]["text-size"] = zoom_size((15.5, 9), (18, 11))
     L["highway-name-path"]["minzoom"] = 16.5
 
-    # --- Lugares (POI): texto pequeño y más tarde
     for pid, mz in (("poi_r1", 16), ("poi_r7", 17), ("poi_r20", 18)):
         p = L[pid]
         p["minzoom"] = mz
@@ -63,17 +57,12 @@ def tweak(style):
         p["layout"]["icon-size"] = 0.8
         p["paint"]["text-opacity"] = 0.85
 
-    # --- Paradas de bus de OSM fuera (la app pinta las de Vitrasa)
     t = L["poi_transit"]
     t["filter"] = ["match", ["get", "class"], ["airport", "rail"], True, False]
 
-    # --- Sin pantalla de inclinación: el mapa va plano
     return style
 
-
-# ------------------------------------------------------------------ modo oscuro
 COLOR_RE = re.compile(r"^(#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\([^)]*\))$")
-
 
 def parse_color(s):
     s = s.strip()
@@ -92,15 +81,13 @@ def parse_color(s):
     r, g, b = colorsys.hls_to_rgb(h, l, sat)
     return r, g, b, (nums[3] if len(nums) > 3 else 1.0)
 
-
 def dark_color(s):
     r, g, b, a = parse_color(s)
     h, l, sat = colorsys.rgb_to_hls(r, g, b)
-    l2 = 0.07 + (1 - l) * 0.80           # fondo muy oscuro, texto/calles claros
+    l2 = 0.07 + (1 - l) * 0.80
     sat2 = sat * 0.5
     r2, g2, b2 = colorsys.hls_to_rgb(h, l2, sat2)
     return "rgba(%d,%d,%d,%.3f)" % (round(r2 * 255), round(g2 * 255), round(b2 * 255), a)
-
 
 def convert(v):
     if isinstance(v, str) and COLOR_RE.match(v.strip()):
@@ -111,7 +98,6 @@ def convert(v):
         return {k: convert(x) for k, x in v.items()}
     return v
 
-
 def to_dark(style):
     d = copy.deepcopy(style)
     for l in d["layers"]:
@@ -120,7 +106,6 @@ def to_dark(style):
         if l["type"] == "raster":
             l.setdefault("layout", {})["visibility"] = "none"
     return d
-
 
 light = tweak(copy.deepcopy(base))
 dark = to_dark(light)

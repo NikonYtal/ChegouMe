@@ -6,7 +6,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Con los avisos que Vitrasa tenía publicados el 19-12-2026. */
 class AffectsTest {
     private val notices = javaClass.getResource("/vitrasa_avisos.txt")!!.readText().split('\u0001')
         .mapIndexed { i, s -> Notice("v$i", NoticeKind.Bus, s.substringBefore('\u0002'), "", s.substringAfter('\u0002'), "Vitrasa") }
@@ -41,7 +40,6 @@ class AffectsTest {
         assertEquals("25", dead.first { it.id == 120 }.line); assertEquals("6", dead.first { it.id == 140 }.line); assertNull(dead.first { it.id == 14245 }.line)
     }
 
-    /** Recorrido recto hacia el este por la "Rúa Larga". */
     private val route = RoutePattern("99", "X", listOf(Triple(42.23, -8.75, 0), Triple(42.23, -8.70, 4122)), listOf(1 to 0, 2 to 1000, 3 to 2000, 4 to 3000))
     private val names = mapOf(1 to "Rúa Larga 1", 2 to "Rúa Larga 20", 3 to "Rúa Larga 40", 4 to "Rúa Nova 3")
     private fun at(m: Int, kind: NoticeKind, place: String, source: String, stop: Int = 2000, min: Int = 5) =
@@ -49,12 +47,12 @@ class AffectsTest {
 
     @Test fun places() {
         assertEquals("Puede desviarse", at(2300, NoticeKind.Closed, "Rúa Larga 50", "Concello de Vigo").single().title)
-        assertTrue(at(2300, NoticeKind.Closed, "Rúa do Lado 3", "Concello de Vigo").isEmpty())          // la calle de al lado
+        assertTrue(at(2300, NoticeKind.Closed, "Rúa do Lado 3", "Concello de Vigo").isEmpty())
         assertTrue(at(2300, NoticeKind.Closed, "Rúa Larga 50, por Morcego", "Concello de Vigo").isEmpty())
         assertEquals("Puede retrasarse", at(2500, NoticeKind.Accident, "VG-20, km 4,6, hacia el sureste", "DGT").single().title)
-        assertTrue(at(2500, NoticeKind.Accident, "VG-20, km 4,6, hacia el norte", "DGT").isEmpty())       // un puente que cruza
-        assertTrue(at(2500, NoticeKind.Accident, "VG-20, km 4,6, hacia el oeste", "DGT").isEmpty())       // el otro sentido
-        assertTrue(at(100, NoticeKind.Accident, "VG-20, hacia el este", "DGT", stop = 3000, min = 2).isEmpty())   // ya lo ha pasado
+        assertTrue(at(2500, NoticeKind.Accident, "VG-20, km 4,6, hacia el norte", "DGT").isEmpty())
+        assertTrue(at(2500, NoticeKind.Accident, "VG-20, km 4,6, hacia el oeste", "DGT").isEmpty())
+        assertTrue(at(100, NoticeKind.Accident, "VG-20, hacia el este", "DGT", stop = 3000, min = 2).isEmpty())
         assertNotNull(at(1500, NoticeKind.Accident, "VG-20, hacia el este", "DGT").single())
     }
 }

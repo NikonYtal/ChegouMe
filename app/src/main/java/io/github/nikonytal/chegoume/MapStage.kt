@@ -33,7 +33,6 @@ import kotlin.math.tan
 private fun mercX(lon: Double) = (lon + 180) / 360
 private fun mercY(lat: Double) = (1 - ln(tan(PI / 4 + Math.toRadians(lat) / 2)) / PI) / 2
 
-/** Tabla zoom → valor, igual que las expresiones del estilo del mapa. */
 private fun ramp(z: Double, vararg s: Pair<Double, Float>): Float {
     if (z <= s[0].first) return s[0].second
     for (i in 1 until s.size) if (z < s[i].first) return mix(s[i - 1].second, s[i].second, ((z - s[i - 1].first) / (s[i].first - s[i - 1].first)).toFloat())
@@ -41,14 +40,9 @@ private fun ramp(z: Double, vararg s: Pair<Double, Float>): Float {
 }
 private fun markAlpha(z: Double) = if (z < 12.6) 0f else ramp(z, 12.6 to 0f, 13.8 to 1f)
 private fun stopSize(z: Double) = ramp(z, 12.6 to 0.28f, 13.8 to 0.42f, 15.0 to 0.6f, 16.5 to 0.78f, 18.0 to 0.9f)
-/** Como la capa de la parada marcada. */
 private fun markSize(z: Double) = ramp(z, 13.8 to 0.45f, 15.0 to 0.6f, 16.5 to 0.78f, 18.0 to 0.9f)
 private fun noticeSize(z: Double) = ramp(z, 12.6 to 0.24f, 13.8 to 0.34f, 15.0 to 0.44f, 16.5 to 0.56f, 18.0 to 0.66f)
 
-/**
- * Lienzo encima del mapa para lo que se anima: paradas que brotan, onda al tocar y vallas que caen.
- * Cuando algo termina, lo sustituye la capa normal del mapa y el lienzo deja de redibujarse.
- */
 class MapStage {
     class Drop(val id: String, val kind: NoticeKind, lat: Double, lon: Double, val at: Double) { val x = mercX(lon); val y = mercY(lat) }
     class Tap(val id: Int, lat: Double, lon: Double) { val x = mercX(lon); val y = mercY(lat); var t0 = Double.NaN }
@@ -76,7 +70,6 @@ fun MapStageLayer(stage: MapStage, map: MapLibreMap?, dark: Boolean, cameraTick:
     if (map == null || (stage.bloom == null && stage.tap == null && stage.drops.isEmpty())) return
     Canvas(Modifier.fillMaxSize().fastFrames()) {
         val t = stage.now.doubleValue; cameraTick()
-        // El mapa siempre mira al norte y sin inclinar: con dos puntos se saca la conversión de todos los demás
         val a = map.projection.toScreenLocation(LatLng(42.20, -8.76)); val b = map.projection.toScreenLocation(LatLng(42.26, -8.68))
         val ax = mercX(-8.76); val ay = mercY(42.20)
         val kx = (b.x - a.x) / (mercX(-8.68) - ax); val ky = (b.y - a.y) / (mercY(42.26) - ay)
@@ -102,7 +95,6 @@ fun MapStageLayer(stage: MapStage, map: MapLibreMap?, dark: Boolean, cameraTick:
                 val v = ((u - 0.04 - i * 0.16) / 0.85).toFloat()
                 if (v > 0f && v < 1f) { val e = 1f - (1f - v) * (1f - v) * (1f - v); drawCircle(blue, 8.dp.toPx() + 60.dp.toPx() * e, p, 0.85f * (1f - v), Stroke(3.dp.toPx() * (1f - v) + 1f)) }
             }
-            // La marca roja salta en el sitio de la parada y acaba al tamaño de la capa del mapa, que la sustituye
             if (z > 12.6) stamp(markIcon, p, markSize(z) * (0.55f + 0.45f * springAt(u, 1.8, 4.5)), alpha = 1f)
         }
         for (d in stage.drops) {
@@ -119,7 +111,7 @@ fun MapStageLayer(stage: MapStage, map: MapLibreMap?, dark: Boolean, cameraTick:
                 Offset(p.x + m * (half + dust * (14 + 8 * j) * density), p.y + half * 0.8f - dust * 6 * j * density), 0.5f * (1f - dust) * al)
             withTransform({ translate(p.x, p.y + half - up); scale(1f / squash, squash, Offset.Zero) }) {
                 stamp(img, Offset(0f, -half), s, alpha = al * (f * 4f).coerceAtMost(1f))
-                if (d.kind == NoticeKind.Closed) {   // luces que se alternan
+                if (d.kind == NoticeKind.Closed) {
                     val left = sin(u * 16) > 0; val e = s * density
                     drawCircle(Color(0xFFFFE08A), 3.2f * e, Offset((if (left) -11f else 11f) * e, -half - 12f * e), al)
                     drawCircle(Color(0xFFFFC94D), 8f * e, Offset((if (left) -11f else 11f) * e, -half - 12f * e), 0.35f * al)
@@ -136,7 +128,6 @@ private fun DrawScope.stamp(img: ImageBitmap, p: Offset, s: Float, alpha: Float)
 const val ROUTE_DP = 5f
 const val ROUTE_CASING_DP = 8.5f
 
-/** Color del recorrido: el de la línea, más intenso en el mapa claro para que se lea bien. */
 fun routeColor(line: String, dark: Boolean): Color {
     val c = colorFor(line)
     if (dark) return c

@@ -33,10 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
-/** Lo que se ve por detrás de las piezas de cristal: se graba una vez y cada pieza dibuja su trozo, borroso. */
 class Backdrop(val layer: GraphicsLayer) { var origin by mutableStateOf(Offset.Zero) }
 
-/** Fondo para el cristal, o null si el móvil es modesto, ahorra batería o no sabe desenfocar (Android 11 o menos): entonces van lisas. */
 @Composable
 fun rememberBackdrop(): Backdrop? {
     val context = LocalContext.current
@@ -47,7 +45,6 @@ fun rememberBackdrop(): Backdrop? {
     return if (ok) b else null
 }
 
-/** Marca el contenido que se verá a través del cristal. */
 fun Modifier.backdropSource(b: Backdrop?): Modifier = if (b == null) this else this
     .onGloballyPositioned { b.origin = it.positionInRoot() }
     .drawWithContent {
@@ -55,7 +52,6 @@ fun Modifier.backdropSource(b: Backdrop?): Modifier = if (b == null) this else t
         drawLayer(b.layer)
     }
 
-/** Cristal esmerilado con sombra y borde fino. */
 @Composable
 fun Modifier.glass(b: Backdrop?, shape: Shape): Modifier {
     val dark = isDark()

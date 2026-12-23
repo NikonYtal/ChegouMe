@@ -19,13 +19,11 @@ def app_id(gtfs_stop):
     d = re.sub(r"\D", "", code)
     return int(d) if d else None
 
-# trazados
 shapes = collections.defaultdict(list)
 for r in rd("shapes.txt"):
     shapes[r["shape_id"]].append((int(r["shape_pt_sequence"]), float(r["shape_pt_lat"]), float(r["shape_pt_lon"]), float(r["shape_dist_traveled"] or 0)))
 for k in shapes: shapes[k].sort()
 
-# un viaje representativo por (ruta, trazado, sentido, cabecera)
 trips = {}
 for t in rd("trips.txt"):
     key = (t["route_id"], t["shape_id"], t["direction_id"], t["trip_headsign"])
@@ -77,7 +75,6 @@ for (rid, sid, direction, head), tid in trips.items():
         "p": [[round(la, 5), round(lo, 5), int(round(d))] for la, lo, d in pts],
         "s": stp,
     })
-# quitar duplicados exactos (misma línea, mismo trazado y mismas paradas)
 seen, uniq = set(), []
 for o in out:
     k = (o["l"], json.dumps(o["p"][:3] + o["p"][-3:]), tuple(x[0] for x in o["s"]))

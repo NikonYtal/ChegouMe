@@ -60,13 +60,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Hercios a los que va la app: los de la pantalla, o 60 con ahorro de batería. */
 val screenHz = androidx.compose.runtime.mutableFloatStateOf(120f)
 
-/**
- * Pide los hercios de la pantalla solo mientras esto se está moviendo. Sin ello, Android 15 o superior deja las animaciones
- * que no siguen al dedo en 60 Hz para ahorrar. Quieto no gasta nada.
- */
 fun Modifier.fastFrames(): Modifier = this.preferredFrameRate(screenHz.floatValue)
 
 private val BAR_HEIGHT = 70.dp
@@ -74,16 +69,13 @@ private val BAR_GAP = 10.dp
 
 @Composable fun isDark() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-/** Colores de las piezas que flotan sobre el mapa (barra de pestañas y píldora del zoom). */
 @Composable fun floatColor() = if (isDark()) Color(0xFF111A33) else Color.White
 @Composable fun floatInk() = if (isDark()) Color(0xFFF2F5FB) else Color(0xFF131A2B)
 @Composable fun floatAccent() = if (isDark()) Color(0xFF7FA8FF) else Color(0xFF2360CC)
 
-/** Lo que ocupa la barra flotante desde el borde de abajo de la pantalla. */
 @Composable
 fun barZone(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BAR_GAP + BAR_HEIGHT
 
-/** Hueco al final de las listas para que lo último no quede detrás de la barra. */
 @Composable
 fun BarSpacer() = Spacer(Modifier.height(barZone() + 12.dp))
 
@@ -95,15 +87,12 @@ val JakartaBold = if (android.os.Build.VERSION.SDK_INT >= 26) FontFamily(
     Font(R.font.jakarta, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
 ) else FontFamily.Default
 
-/** Barra de pestañas flotante de cristal: la activa va en una píldora azul que se desliza de una a otra. */
 @Composable
 fun FloatingBar(labels: List<String>, current: Int, enabled: Boolean, backdrop: Backdrop?, modifier: Modifier = Modifier, follow: () -> Float = { Float.NaN }, onSelect: (Int) -> Unit) {
     val muted = if (isDark()) Color(0xFFB4BEDA) else Color(0xFF4A5674)
     val calm = Motion.calm(androidx.compose.ui.platform.LocalContext.current)
-    // Píldora líquida: el borde que va delante sale disparado y el de detrás lo sigue, así se estira por el camino
     val left = remember { Animatable(current.toFloat()) }
     val right = remember { Animatable(current + 1f) }
-    // Con el dedo deslizando entre pestañas, la píldora va pegada a él
     val held by remember(follow) { derivedStateOf { !follow().isNaN() } }
     LaunchedEffect(current, held) {
         if (held) { snapshotFlow { follow() }.collect { if (!it.isNaN()) { left.snapTo(it); right.snapTo(it + 1f) } }; return@LaunchedEffect }
@@ -118,16 +107,14 @@ fun FloatingBar(labels: List<String>, current: Int, enabled: Boolean, backdrop: 
             .widthIn(max = 460.dp).fillMaxWidth().height(BAR_HEIGHT),
     ) {
         val w = (maxWidth - 12.dp) / labels.size
-        // El cristal va aparte: así mover la píldora o los iconos no obliga a desenfocar otra vez el fondo en cada fotograma
         Box(Modifier.fillMaxSize().graphicsLayer { }.glass(backdrop, CircleShape))
         Box(Modifier.fillMaxSize().fastFrames().graphicsLayer { }.padding(6.dp)) {
-        // Píldora activa: degradado, halo azul y un filo de luz arriba
         Box(
             Modifier.fastFrames().layout { m, c ->
                 val u = w.toPx(); val n = labels.size.toFloat()
                 val at = follow()
                 val l = (if (at.isNaN()) left.value else at).coerceIn(-0.04f, n - 0.4f); val r = (if (at.isNaN()) right.value else at + 1f).coerceIn(l + 0.4f, n + 0.04f)
-                val thin = ((r - l - 1f).coerceIn(0f, 1f) * 7.dp.toPx()).toInt()   // al estirarse adelgaza
+                val thin = ((r - l - 1f).coerceIn(0f, 1f) * 7.dp.toPx()).toInt()
                 val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(((r - l) * u).toInt(), c.maxHeight - 2 * thin))
                 layout(c.maxWidth, c.maxHeight) { p.placeWithLayer(0, thin) { translationX = l * u } }
             }
@@ -139,10 +126,8 @@ fun FloatingBar(labels: List<String>, current: Int, enabled: Boolean, backdrop: 
             labels.forEachIndexed { i, label ->
                 val on = i == current
                 val settled by animateColorAsState(if (on) Color.White else muted, tween(220), label = "icono")
-                // Con el dedo, cada icono se aclara según lo tapa la píldora
                 val at = if (held) follow() else Float.NaN
                 val tint = if (at.isNaN()) settled else androidx.compose.ui.graphics.lerp(muted, Color.White, (1f - kotlin.math.abs(at - i)).coerceIn(0f, 1f))
-                // Cada icono tiene su gesto al elegirlo: la rueda gira, el corazón late, el mapa se despliega y el bus llega frenando
                 val act = remember { Animatable(1f) }
                 val was = remember { booleanArrayOf(on) }
                 LaunchedEffect(on) {
@@ -164,7 +149,6 @@ fun FloatingBar(labels: List<String>, current: Int, enabled: Boolean, backdrop: 
     }
 }
 
-/** Gesto de cada icono, [v] segundos después de elegirlo. */
 private fun androidx.compose.ui.graphics.GraphicsLayerScope.gesture(i: Int, v: Float) {
     when (i) {
         0 -> rotationZ = -150f * exp(-5.5f * v) * cos(v * 9f)

@@ -67,16 +67,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
 
-/** Origen o destino del planificador: una parada, un punto del mapa o tu ubicación. */
 data class Place(val label: String, val lat: Double, val lon: Double, val stop: Stop? = null, val me: Boolean = false)
 
 private val ME = Place("Mi ubicación", 0.0, 0.0, me = true)
 
-/** Elegir un punto tocando el mapa (lo usa "Cómo llegar" de la pestaña Paradas). */
 object MapPick {
-    /** Aviso que se ve arriba del mapa; null = no se está eligiendo. */
     var label by mutableStateOf<String?>(null)
-    /** Dónde cae el pin (píxeles del mapa) tras tocar. */
     var drop by mutableStateOf<Offset?>(null)
     var onPick: ((Double, Double, Stop?) -> Unit)? = null
     var onCancel: (() -> Unit)? = null
@@ -90,9 +86,8 @@ class PlanResult(
     val destStop: Stop, val destPoint: Pair<Double, Double>?, val endWalkM: Int, val endWalkMin: Int,
 )
 
-/** Estado de "Cómo llegar" (vive fuera de la pestaña: así sobrevive al ir al mapa a elegir un punto). */
 class PlannerState {
-    var mode by mutableIntStateOf(0)          // 0 buscar parada, 1 cómo llegar
+    var mode by mutableIntStateOf(0)
     var origin by mutableStateOf<Place?>(ME)
     var dest by mutableStateOf<Place?>(null)
     var originText by mutableStateOf(ME.label)
@@ -109,7 +104,6 @@ class PlannerState {
     }
 }
 
-/** Nombre para un punto elegido en el mapa: la parada más cercana si está a menos de 250 m. */
 fun placeForPoint(stops: List<Stop>, lat: Double, lon: Double, stop: Stop?): Place {
     if (stop != null) return Place(stop.name, stop.lat, stop.lon, stop)
     val near = stops.minByOrNull { distanceMeters(lat, lon, it.lat, it.lon) }
@@ -117,7 +111,6 @@ fun placeForPoint(stops: List<Stop>, lat: Double, lon: Double, stop: Stop?): Pla
     return Place(label, lat, lon)
 }
 
-/** Pestaña Paradas: buscador de paradas o "Cómo llegar", con un selector deslizante arriba. */
 @Composable
 fun StopsTab(
     ps: PlannerState, stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -> Unit,
@@ -164,7 +157,6 @@ fun RoutePlanner(
 ) {
     val ctx = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
-    // Con origen y destino elegidos se calcula sola la ruta
     LaunchedEffect(ps.origin, ps.dest, ps.origin?.me == true && userLoc != null) {
         val o = ps.origin; val d = ps.dest
         if (o == null || d == null) { ps.result = null; ps.loading = false; ps.message = null; return@LaunchedEffect }
@@ -193,7 +185,6 @@ fun RoutePlanner(
                 HorizontalDivider(Modifier.padding(start = 50.dp), color = floatInk().copy(alpha = 0.09f))
                 PlaceRow(ps, 1, onPickOnMap)
             }
-            // Intercambiar origen y destino
             IconTap(ICON_SWAP, "Intercambiar origen y destino", accent(), 21, Modifier.padding(end = 8.dp).clip(CircleShape).background(accent().copy(alpha = 0.14f))) {
                 focus.clearFocus()
                 val o = ps.origin; val ot = ps.originText
@@ -202,7 +193,6 @@ fun RoutePlanner(
             }
         }
 
-        // Sugerencias mientras escribes
         val i = ps.editing
         val text = if (i == 0) ps.originText else ps.destText
         val chosen = if (i == 0) ps.origin else ps.dest
@@ -252,7 +242,6 @@ fun RoutePlanner(
             }
         }
 
-        // Con un hueco por rellenar, las favoritas a un toque
         val gap = if (i >= 0 && chosen == null) i else if (ps.dest == null) 1 else if (ps.origin == null) 0 else -1
         val quick = favs.filter { it.id != ps.origin?.stop?.id && it.id != ps.dest?.stop?.id }.take(5)
         if (gap >= 0 && !typing && !ps.loading) {
@@ -271,7 +260,6 @@ fun RoutePlanner(
     }
 }
 
-/** Origen o destino. Con el hueco vacío, "Mi ubicación" y el mapa se eligen dentro del propio campo. */
 @Composable
 private fun PlaceRow(ps: PlannerState, i: Int, onPickOnMap: (Int) -> Unit) {
     val fm = LocalFocusManager.current
@@ -311,7 +299,6 @@ private fun PlaceRow(ps: PlannerState, i: Int, onPickOnMap: (Int) -> Unit) {
     }
 }
 
-/** Pin de mapa dibujado (gota con un agujero). */
 @Composable
 fun PinIcon(color: Color, size: Dp, hole: Color = Color.White) {
     Canvas(Modifier.size(size)) {

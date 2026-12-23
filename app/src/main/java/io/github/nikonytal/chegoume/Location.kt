@@ -26,25 +26,21 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 
-/** Precisión (m) a partir de la cual damos la posición por buena. */
 private const val GOOD_M = 35f
 private const val SEARCH_MS = 20_000L
 
 private fun ageSeconds(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos).coerceAtLeast(0) / 1e9
 
-/** Metros que puede estar equivocada: su margen de error más lo que has podido andar desde entonces. */
 private fun errorMeters(l: Location) = (if (l.hasAccuracy()) l.accuracy.toDouble() else 500.0) + ageSeconds(l) * 1.4
 
 private fun isGood(l: Location) = l.hasAccuracy() && l.accuracy <= GOOD_M && ageSeconds(l) < 15
 
-/** Mejor posición conocida ahora mismo; la comparten el mapa, la lista y las rutas. */
 private var best: Location? = null
 
 private fun hasPermission(c: Context) =
     ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-/** Mejor posición ya conocida del móvil (la de menor error probable, no simplemente la última). */
 @Suppress("MissingPermission")
 private fun bestKnown(context: Context): Location? {
     val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -54,29 +50,21 @@ private fun bestKnown(context: Context): Location? {
 
 fun lastLocation(context: Context): Pair<Double, Double>? = bestKnown(context)?.let { it.latitude to it.longitude }
 
-/**
- * Filtro de posiciones (Kalman sencillo): cada lectura pesa según su precisión, así el ruido del GPS
- * no hace saltar la flecha, y una lectura mala (antenas, rebotes entre edificios) casi no la mueve.
- * La incertidumbre crece con el tiempo según la velocidad, para seguirte bien también en el bus.
- */
 private object Smoother {
     private var lat = 0.0; private var lon = 0.0; private var varM2 = -1.0; private var at = 0L
     private var lastGpsAt = 0L
 
-    /** Devuelve la posición filtrada, o null si la lectura se descarta. */
     fun feed(l: Location): Location? {
         val now = l.elapsedRealtimeNanos
         val gps = l.provider == LocationManager.GPS_PROVIDER
         if (gps) lastGpsAt = now
-        // Con GPS reciente, las posiciones de antenas o wifi no cuentan
         else if (lastGpsAt != 0L && now - lastGpsAt < 12_000_000_000L) return null
         val acc = (if (l.hasAccuracy()) l.accuracy.toDouble() else 150.0).coerceAtLeast(3.0)
         if (varM2 < 0 || now - at > 60_000_000_000L) { lat = l.latitude; lon = l.longitude; varM2 = acc * acc; at = now; return out(l) }
         val dt = (now - at) / 1e9
-        if (dt < 0) return null                      // lectura más vieja que la que ya tenemos
+        if (dt < 0) return null
         val speed = if (l.hasSpeed() && l.speed > 1f) l.speed.toDouble() else 2.0
         varM2 += dt * speed * speed
-        // Lectura imposible (salto enorme con poca precisión): fuera
         val d = FloatArray(1); Location.distanceBetween(lat, lon, l.latitude, l.longitude, d)
         if (d[0] > 4 * kotlin.math.sqrt(varM2 + acc * acc) + 30 && acc > 20) return null
         val k = varM2 / (varM2 + acc * acc)
@@ -87,14 +75,9 @@ private object Smoother {
     private fun out(src: Location) = Location(src).apply { latitude = lat; longitude = lon; accuracy = kotlin.math.sqrt(varM2).toFloat() }
 }
 
-/** Mientras se busca tu posición tras pulsar el botón, el mapa te sigue; se cancela si mueves el mapa con el dedo. */
 private var followUntil = 0L
 fun stopFollowing() { followUntil = 0L }
 
-/**
- * Pide posiciones al GPS mientras la app está en pantalla. [onMove] recibe cada posición nueva y [onCenter], la que hay que centrar.
- * Devuelve la función del botón "Mi ubicación", que pide permiso a Android si hace falta.
- */
 @Suppress("DEPRECATION")
 @Composable
 fun rememberLocate(onMove: (Pair<Double, Double>) -> Unit, onCenter: (Pair<Double, Double>, refine: Boolean) -> Unit): () -> Unit {
@@ -122,7 +105,6 @@ fun rememberLocate(onMove: (Pair<Double, Double>) -> Unit, onCenter: (Pair<Doubl
             override fun onLocationChanged(raw: Location) {
                 val l = Smoother.feed(raw) ?: return
                 val old = best
-                // Una posición de antenas o wifi no pisa a otra del GPS que sigue siendo más fiable
                 if (old != null && errorMeters(l) > errorMeters(old) + 10) return
                 best = l
                 val following = SystemClock.elapsedRealtime() < followUntil
@@ -161,7 +143,7 @@ fun rememberLocate(onMove: (Pair<Double, Double>) -> Unit, onCenter: (Pair<Doubl
         val l = bestKnown(ctx)
         if (l == null || !isGood(l)) {
             followUntil = SystemClock.elapsedRealtime() + SEARCH_MS
-            tracker.start()   // pide una posición nueva ya, sin esperar al siguiente turno
+            tracker.start()
             searches++
         }
         if (l != null) { tracker.sent = l; center(l.latitude to l.longitude, false) }

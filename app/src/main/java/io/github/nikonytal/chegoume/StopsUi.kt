@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.sp
 
 @Composable fun accent() = if (isDark()) Color(0xFF8DB2FF) else Color(0xFF2F6FE0)
 
-/** Fondo de tarjeta de la app: redondeada y, en claro, con sombra. */
 @Composable
 fun Modifier.appCard(radius: Int = 28): Modifier {
     val s = RoundedCornerShape(radius.dp)
@@ -65,7 +64,6 @@ fun Modifier.appCard(radius: Int = 28): Modifier {
 fun SectionTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, color = floatInk(), fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
 
-/** Texto editable sin marco; el hueco lo pinta quien lo usa. */
 @Composable
 fun PlainField(value: String, hint: String, modifier: Modifier = Modifier, focus: FocusRequester, onChange: (String) -> Unit) {
     val fm = LocalFocusManager.current
@@ -90,7 +88,6 @@ fun IconTap(icon: String, label: String, tint: Color, size: Int = 18, modifier: 
 
 private fun metersText(m: Int) = if (m >= 1000) "%.1f km".format(m / 1000.0) else "$m m"
 
-/** Una parada en una lista: su número, la calle, sus líneas y a cuánto está. */
 @Composable
 fun StopRow(stop: Stop, from: Pair<Double, Double>?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val (street, detail) = remember(stop.id) { splitName(stop.name) }
@@ -99,7 +96,6 @@ fun StopRow(stop: Stop, from: Pair<Double, Double>?, modifier: Modifier = Modifi
             Text("Parada ${stop.id}", color = floatInk(), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(street + (detail?.let { " · $it" } ?: ""), color = mutedInk(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (stop.lines.isNotEmpty()) Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Las que caben; el resto, contadas
                 val show = if (stop.lines.size <= 6) stop.lines else stop.lines.take(5)
                 show.forEach { l ->
                     Box(Modifier.height(21.dp).clip(CircleShape).background(colorFor(l)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
@@ -119,7 +115,6 @@ fun StopRow(stop: Stop, from: Pair<Double, Double>?, modifier: Modifier = Modifi
 @Composable
 fun RowLine() = HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = floatInk().copy(alpha = 0.09f))
 
-/** Buscar parada: al entrar enseña las más cercanas; al escribir, los resultados. */
 @Composable
 fun StopSearch(stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -> Unit, onSelect: (Stop) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -133,7 +128,7 @@ fun StopSearch(stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -
         (if (from != null) found.sortedBy { distanceMeters(from.first, from.second, it.lat, it.lon) } else found).take(if (blank) 8 else 60)
     }
     val state = rememberLazyListState()
-    LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) fm.clearFocus() }   // al deslizar, fuera el teclado
+    LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) fm.clearFocus() }
     LaunchedEffect(query) { state.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -150,7 +145,6 @@ fun StopSearch(stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -
             if (list.isNotEmpty()) item(key = "t") {
                 SectionTitle(if (blank) "Cerca de ti" else if (list.size == 60) "Más de 60 paradas" else if (list.size == 1) "1 parada" else "${list.size} paradas", Modifier.padding(bottom = 10.dp))
             }
-            // Una sola tarjeta hecha de filas: solo se redondean la primera y la última
             itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
                 val top = if (i == 0) 28.dp else 0.dp; val bottom = if (i == list.lastIndex) 28.dp else 0.dp
                 Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(cardColor())) {

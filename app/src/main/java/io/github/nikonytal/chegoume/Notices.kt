@@ -30,12 +30,10 @@ import java.util.TimeZone
 
 enum class NoticeKind { Accident, Obstacle, Closed, Works, Info, Bus }
 
-/** Un aviso de tráfico o de Vitrasa. [start] y [end] en milisegundos (0 = no se sabe); [hours]: minutos del día en que se aplica. */
 class Notice(
     val id: String, val kind: NoticeKind, val title: String, val place: String, val detail: String, val source: String,
     val lat: Double? = null, val lon: Double? = null, val start: Long = 0, val end: Long = 0, val hours: IntRange? = null,
 ) {
-    /** 0: ahora o más tarde hoy mismo; 1: en los próximos días; 2: ya pasó. */
     fun stage(now: Long): Int {
         if (end in 1 until now) return 2
         if (start > now && !sameDay(start, now)) return 1
@@ -53,9 +51,7 @@ fun sameDay(a: Long, b: Long): Boolean {
     return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR)
 }
 
-/** Avisos de tres fuentes públicas: Concello (cortes, una vez al día), DGT (accidentes y carreteras, al momento) y Vitrasa (cambios en las líneas). */
 object Notices {
-    /** Dónde está el botón y cuánto se ha convertido ya en la lista (0 botón, 1 lista). */
     var buttonAt = androidx.compose.ui.geometry.Rect.Zero
     val morph = androidx.compose.animation.core.Animatable(0f)
     private const val CITY_URL = "https://datos.vigo.org/data/trafico/avisos-trafico-es.geojson"
@@ -70,8 +66,8 @@ object Notices {
     }
     val city = Feed("city", 3 * 86_400_000L); val roads = Feed("roads", 30 * 60_000L); val bus = Feed("bus", 7 * 86_400_000L)
     var open by mutableStateOf(false)
-    var picked by mutableStateOf<String?>(null)        // aviso desplegado en la lista
-    var card by mutableStateOf<String?>(null)          // aviso tocado en el mapa, con su propia tarjeta
+    var picked by mutableStateOf<String?>(null)
+    var card by mutableStateOf<String?>(null)
 
     val traffic get() = roads.list.orEmpty() + city.list.orEmpty()
 
@@ -80,15 +76,12 @@ object Notices {
         val b = scope.async { load(city, 30 * 60_000L) { fetch(CITY_URL) { parseCity(it.readBytes().toString(Charsets.UTF_8)) } } }
         a.await(); b.await()
     }
-    /** La página de Vitrasa pesa: como mucho, una vez por hora. */
     suspend fun refreshBus() = scope.async { load(bus, 60 * 60_000L) { fetch(BUS_URL) { parseBus(it.readBytes().toString(Charsets.UTF_8)) } } }.await()
 
-    // Las descargas no dependen de ninguna pantalla: salir de una parada no las corta a medias
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ready = CompletableDeferred<Unit>()
     private var dir: File? = null
 
-    /** Al abrir la app: pone los últimos avisos guardados y pide los nuevos, para que ya estén al entrar en una parada. */
     fun start(context: Context) {
         if (dir != null) return
         val app = context.applicationContext
@@ -135,7 +128,7 @@ object Notices {
         }
         r.onFailure {
             android.util.Log.w("VigoBus", "No se pudieron leer los avisos", it); f.failed = true
-            if (System.currentTimeMillis() - f.at > 30 * 60_000L && f === roads) f.list = null   // un accidente de hace media hora ya no vale
+            if (System.currentTimeMillis() - f.at > 30 * 60_000L && f === roads) f.list = null
         }
     }
 
@@ -148,8 +141,6 @@ object Notices {
             return c.inputStream.use(read)
         } finally { c.disconnect() }
     }
-
-    // ---------------------------------------------------------------- Concello de Vigo
 
     fun parseCity(json: String): List<Notice> {
         val fs = JSONObject(json).getJSONArray("features")
@@ -179,14 +170,12 @@ object Notices {
                 else -> "Calle cortada"
             }
             val place = street ?: if (title != sentence(raw)) sentence(raw) else ""
-            // Algunos textos llegan con las tildes rotas ("tr?fico"): mejor no enseñarlos
             val detail = if (Regex("\\p{L}\\?\\p{L}").containsMatchIn(text)) "" else text
             out += Notice("c${p.opt("nexp")}-$i", kind, title, place, detail, "Concello de Vigo", p.getDouble("lat"), p.getDouble("lon"), start, end, hours)
         }
         return out.distinctBy { listOf(it.title, it.place, it.start, it.end, it.hours) }
     }
 
-    /** "Cerrada al tráfico la calle SAN ROQUE(RUA) (VIGO) , ENTRE…" -> "Rúa San Roque, entre…" */
     internal fun streetOf(raw: String): String? {
         val m = Regex("(?i)\\bla calle\\s+(.+)$|\\blas calles(?: del?)?\\s+(.+)$").find(raw)?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } } ?: return null
         val g = Regex("^([^(,]+?)(?=\\s*(?:\\(|,|N[^\\dA-Za-z]{0,3}\\d|\\.?$))\\s*(?:\\(\\s*(\\p{L}+)\\s*\\)?)?\\s*(?:N[^\\dA-Za-z]{0,3}(\\d[\\d_]*))?\\s*(?:\\(([^)]*)\\))?\\s*[,.]?\\s*(.*)$").find(m.trim())?.groupValues ?: return null
@@ -203,7 +192,6 @@ object Notices {
     private fun words(s: String) = s.trim().lowercase().split(Regex("\\s+"))
         .mapIndexed { i, w -> if (i > 0 && w in small) w else w.replaceFirstChar { it.uppercase() } }.joinToString(" ")
 
-    /** Si viene casi todo en mayúsculas lo pasa a frase normal, respetando los nombres de carretera (AP9) y de línea (C1). */
     internal fun sentence(s: String): String {
         val letters = s.filter { it.isLetter() }
         if (letters.isEmpty() || letters.count { it.isUpperCase() } * 2 < letters.length) return s.trim()
@@ -221,8 +209,6 @@ object Notices {
             .replace(Regex(" ?\\n ?(\\n ?)+"), "\n").replace(" ,", ",").replace(",,", ",").trim()
         return if (t.length <= 900) t else t.take(900).substringBeforeLast(". ", t.take(900)) + "…"
     }
-
-    // ---------------------------------------------------------------- DGT (DATEX II)
 
     fun parseRoads(input: InputStream): List<Notice> {
         val x = Xml.newPullParser(); x.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false); x.setInput(input, null)
@@ -301,15 +287,12 @@ object Notices {
         return Notice("d$id", kind, title, (one("roadName") ?: "Carretera") + km + way, "", "DGT", lat, lon, time(one("overallStartTime")), time(one("overallEndTime")))
     }
 
-    // ---------------------------------------------------------------- Vitrasa
-
     fun parseBus(page: String): List<Notice> {
         val starts = Regex("id=\"aviso(\\d+)\"").findAll(page).toList()
         if (starts.isEmpty() && "AdoAvisos" !in page) error("La página de avisos de Vitrasa ha cambiado")
         return starts.mapIndexedNotNull { i, m ->
             val s = page.substring(m.range.last + 1, starts.getOrNull(i + 1)?.range?.first ?: page.length)
             val title = Regex("(?s)class=\"warning-title\">(.*?)</h4>").find(s)?.groupValues?.get(1) ?: return@mapIndexedNotNull null
-            // El cuerpo acaba donde empiezan los documentos adjuntos (o, sin ellos, al cerrarse el aviso)
             val rest = s.substringAfter("</h4>")
             val docs = rest.indexOf("<p style=\"font-weight: bold; font-size: 19px;\"")
             val body = (if (docs >= 0) rest.substring(0, docs) else rest.substringBefore("</div>"))

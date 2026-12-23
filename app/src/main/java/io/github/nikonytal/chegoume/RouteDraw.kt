@@ -25,13 +25,11 @@ private const val GLOW = "vigobus-draw-glow"
 private const val CORE = "vigobus-draw-core"
 private const val STOPS = "vigobus-draw-stops"
 
-/** Un tramo de la ruta que se dibuja sola: sus puntos (lat, lon), la distancia hasta cada uno y sus paradas. [color] en "#RRGGBB". */
 class RouteLeg(pts: List<Pair<Double, Double>>, stops: List<Pair<Double, Double>>, val color: String) {
     private val k = cos(Math.toRadians(pts[0].first))
     val points = pts.map { Point.fromLngLat(it.second, it.first) }
     val d = DoubleArray(pts.size).also { for (i in 1 until it.size) it[i] = it[i - 1] + hypot((pts[i].second - pts[i - 1].second) * k, pts[i].first - pts[i - 1].first) }
     val length get() = d.last()
-    /** Paradas con la distancia a la que pasa la ruta por ellas (en orden: en un recorrido que repite calle cada una cae en su pasada). */
     val stops: List<Pair<Point, Double>> = run {
         var from = 0
         stops.map { (la, lo) ->
@@ -41,7 +39,6 @@ class RouteLeg(pts: List<Pair<Double, Double>>, stops: List<Pair<Double, Double>
         }
     }
 
-    /** El tramo recorrido hasta la distancia [head]. */
     fun upTo(head: Double): List<Point> {
         if (head >= length) return points
         var i = d.binarySearch(head); if (i < 0) i = -i - 2
@@ -53,10 +50,6 @@ class RouteLeg(pts: List<Pair<Double, Double>>, stops: List<Pair<Double, Double>
     }
 }
 
-/**
- * La ruta dibujándose sola, con una luz en la punta. Son capas del propio mapa: al moverlo va pegada a las calles
- * (en un lienzo por encima iba siempre un poco por detrás).
- */
 object RouteDraw {
     fun remove(style: Style) {
         listOf(STOPS, CORE, GLOW, LINE, CASING).forEach { style.removeLayer(it) }
@@ -79,7 +72,6 @@ object RouteDraw {
         style.addLayerBelow(CircleLayer(CORE, SOURCE).withProperties(
             PropertyFactory.circleRadius(8f), PropertyFactory.circleBlur(0.8f), PropertyFactory.circleColor(AndroidColor.WHITE),
             PropertyFactory.circleOpacity(Expression.get("o"))).withFilter(only("tip")), below)
-        // Cada parada brota con rebote cuando pasa la luz; acaba igual que en la capa de la ruta
         style.addLayerBelow(CircleLayer(STOPS, SOURCE).withProperties(
             PropertyFactory.circleRadius(Expression.product(Expression.literal(3.4f), Expression.get("w"))), PropertyFactory.circleColor(AndroidColor.WHITE),
             PropertyFactory.circleStrokeColor("#2360E0"), PropertyFactory.circleStrokeWidth(Expression.product(Expression.literal(2.2f), Expression.get("w")))).withFilter(only("stop")), below)
@@ -105,7 +97,6 @@ object RouteDraw {
         return FeatureCollection.fromFeatures(lines + dots)
     }
 
-    /** Dibuja [legs] en [seconds] y deja la ruta completa puesta; después hay que llamar a [remove]. */
     suspend fun run(map: MapLibreMap, legs: List<RouteLeg>, seconds: Double, dark: Boolean, below: String) {
         val total = legs.sumOf { it.length }
         if (total <= 0) return
@@ -113,7 +104,7 @@ object RouteDraw {
         var t0 = 0L; var last = -1.0
         while (true) {
             val t = withFrameNanos { if (t0 == 0L) t0 = it; (it - t0) / 1e9 }
-            if (t - last < 0.015) continue   // como mucho 60 veces por segundo
+            if (t - last < 0.015) continue
             last = t
             val src = map.style?.getSourceAs<GeoJsonSource>(SOURCE) ?: return
             src.setGeoJson(frame(legs, total, seconds, t))

@@ -2,15 +2,9 @@ package io.github.nikonytal.chegoume
 
 import kotlin.math.abs
 
-/**
- * Sitúa un bus de verdad. Con los minutos de una sola parada el error puede ser de cientos de metros, porque cada calle
- * va a su ritmo. Así que se pregunta a las paradas de antes: si en una ya no sale, la ha pasado; si en la siguiente le
- * queda 0 o 1 minuto, está justo antes. [query] devuelve los minutos de esta línea en una parada (null = sin datos).
- */
 class BusLocator(stops: List<Pair<Int, Int>>, private val stopAt: Double, private val query: suspend (stopId: Int, upTo: Int) -> List<Int>?) {
     private val before = stops.filter { it.second < stopAt - 20 }
 
-    /** [all]: minutos en la parada elegida de todos los buses; [k]: cuál buscamos. Devuelve true si lo ha situado. */
     suspend fun locate(bus: MovingBus, all: List<Int>, k: Int, cruise: Double, clock: () -> Double): Boolean {
         val mT = all[k]
         val old = bus.fix
@@ -22,15 +16,13 @@ class BusLocator(stops: List<Pair<Int, Int>>, private val stopAt: Double, privat
         while (left-- > 0 && i in (loI + 1) until hiI) {
             val s = before[i]
             val there = query(s.first, mT) ?: return false
-            val dist = (stopAt - s.second) / (cruise * 60)         // minutos de esa parada a la nuestra, más o menos
-            // Cada bus que anuncia esa parada se asigna al que mejor cuadra en la nuestra
+            val dist = (stopAt - s.second) / (cruise * 60)
             val m = there.filter { e -> e <= mT && all.indices.minByOrNull { j -> abs(all[j] - e - dist) } == k && mT - e <= dist * 3 + 2 }
                 .minByOrNull { abs(mT - it - dist) }
             if (m == null) { loI = i; i++ }
             else {
                 hiI = i; hiM = m
                 if (m <= 1 && loI == i - 1) break
-                // Cuántas paradas atrás: las que recorrería en esos minutos
                 val back = s.second - firstGuess(m) * cruise
                 i = before.indexOfLast { it.second <= back }.coerceIn(loI + 1, i - 1 + if (loI + 1 > i - 1) 1 else 0)
             }
@@ -38,7 +30,7 @@ class BusLocator(stops: List<Pair<Int, Int>>, private val stopAt: Double, privat
         val now = clock()
         val hi = if (hiI < before.size) before[hiI].second.toDouble() else stopAt
         val lo = if (loI >= 0) before[loI].second.toDouble() else 0.0
-        if (hiI == 0 && hiM > 0) {                                  // ni siquiera ha salido de cabecera
+        if (hiI == 0 && hiM > 0) {
             bus.departAt = now + firstGuess(hiM); bus.fix = null
             return true
         }
@@ -46,7 +38,6 @@ class BusLocator(stops: List<Pair<Int, Int>>, private val stopAt: Double, privat
         val v = if (mT - hiM >= 2) ((stopAt - hi) / ((mT - hiM) * 60.0)).coerceIn(2.0, 9.0) else cruise
         val sameHi = old != null && abs(old.hi - hi) < 1
         bus.fix = if (sameHi && old!!.hiMin == hiM) {
-            // Nada nuevo salvo quizá otra parada pasada: sigue la cuenta que llevaba
             if (lo > old.lo + 1 && old.d + old.v * (now - old.t) < lo) BusFix(lo + 10, now, v, lo, hi, hiM, now)
             else BusFix(old.d, old.t, old.v, lo, hi, hiM, now)
         } else {

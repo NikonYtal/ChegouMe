@@ -6,10 +6,6 @@ import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/**
- * Red de calles y peatonales de Vigo (OpenStreetMap, ODbL; assets/calles.json, ver tools/build_streets.py).
- * Se usa para dibujar el tramo a pie siguiendo calles en vez de una línea recta que atraviesa edificios.
- */
 private class WalkGraph(context: Context) {
     private var lat = IntArray(1 shl 16)
     private var lon = IntArray(1 shl 16)
@@ -18,7 +14,6 @@ private class WalkGraph(context: Context) {
     private var ea = IntArray(1 shl 17)
     private var eb = IntArray(1 shl 17)
     private var ne = 0
-    // CSR
     private lateinit var start: IntArray
     private lateinit var to: IntArray
     private lateinit var w: FloatArray
@@ -34,7 +29,7 @@ private class WalkGraph(context: Context) {
 
     private fun d(a: Int, b: Int): Float {
         val dy = (lat[a] - lat[b]) * 1.11f
-        val dx = (lon[a] - lon[b]) * 0.82f   // cos(42,2°) ≈ 0,74 → ≈ 0,82 m por 1e-5° de longitud
+        val dx = (lon[a] - lon[b]) * 0.82f
         return sqrt(dy * dy + dx * dx)
     }
 
@@ -69,10 +64,8 @@ private class WalkGraph(context: Context) {
         ids.clear()
     }
 
-    /** Punto [la],[lo] de la calle o acera [edge] (a [t] de su largo) más cercano a un sitio, que queda a [off] metros. */
     private class Snap(val edge: Int, val t: Float, val la: Double, val lo: Double, val off: Float)
 
-    /** Calles y aceras a menos de [radius] metros, cada una por su punto más cercano (no por su esquina). */
     private fun snaps(la: Double, lo: Double, radius: Float): List<Snap> {
         val out = ArrayList<Snap>()
         val ry = radius / 1.11; val rx = radius / 0.82
@@ -94,10 +87,6 @@ private class WalkGraph(context: Context) {
     private fun near(la: Double, lo: Double): List<Snap> =
         snaps(la, lo, 45f).ifEmpty { listOfNotNull(snaps(la, lo, 200f).minByOrNull { it.off }) }
 
-    /**
-     * Camino a pie (lat, lon) de [a] a [b], o null si no hay uno razonable. Se entra y se sale por el punto más
-     * conveniente de cualquier calle o acera cercana, cruzando recto si hace falta: una persona no da la vuelta a la rotonda.
-     */
     fun path(a: Pair<Double, Double>, b: Pair<Double, Double>): List<Pair<Double, Double>>? {
         val straight = distanceMeters(a.first, a.second, b.first, b.second)
         if (straight < 25) return listOf(a, b)
@@ -159,19 +148,16 @@ private class WalkGraph(context: Context) {
     }
 }
 
-/** Cuánto "cuesta" andar fuera de una calle o acera: se prefieren las aceras, pero se permite cruzar recto. */
 private const val OFF_STREET = 1.6f
 
 private var graph: WalkGraph? = null
 
-/** Prepara el grafo en segundo plano para que el primer trayecto no se note. */
 fun warmWalkGraph(context: Context) {
     if (graph != null) return
     val app = context.applicationContext
     Thread { synchronized(WalkGraph::class.java) { if (graph == null) graph = try { WalkGraph(app) } catch (e: Throwable) { null } } }.start()
 }
 
-/** Tramo a pie siguiendo calles; si no se puede calcular, línea recta. */
 fun walkPath(context: Context, a: Pair<Double, Double>, b: Pair<Double, Double>): List<Pair<Double, Double>> {
     val g = synchronized(WalkGraph::class.java) {
         graph ?: try { WalkGraph(context.applicationContext).also { graph = it } } catch (e: Throwable) { null }
@@ -179,5 +165,4 @@ fun walkPath(context: Context, a: Pair<Double, Double>, b: Pair<Double, Double>)
     return try { g.path(a, b) } catch (e: Exception) { null } ?: listOf(a, b)
 }
 
-/** El bus va primero; andando solo se marca de entrada si no hay bus o si ahorra más de 20 minutos. */
 fun preferWalk(busMin: Int?, walkMin: Int?): Boolean = walkMin != null && (busMin == null || busMin - walkMin > 20)

@@ -4,12 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import kotlin.math.sqrt
 
-/**
- * Tramo de calle de un corte: el Concello solo da un punto ("Rúa Esperanto nº 8"); con la red de calles
- * (assets/calles.json) se busca la calle que pasa por ahí y se toma un trozo a cada lado.
- */
 object StreetCuts {
-    private var ways: List<IntArray>? = null   // lat, lon (en 1e-5 grados) seguidos
+    private var ways: List<IntArray>? = null
     private val cache = HashMap<String, List<Pair<Double, Double>>?>()
     private const val NEAR_M = 25f
     private const val HALF_M = 45f
@@ -27,11 +23,9 @@ object StreetCuts {
         }.also { ways = it }
     }
 
-    // Metros por 1e-5 grados en Vigo
     private const val MY = 1.11f
     private const val MX = 0.82f
 
-    /** Palabras que identifican la calle: "Rúa Esperanto 8" -> "esperanto". */
     fun key(place: String): String? {
         val skip = setOf("rua", "avda", "avenida", "praza", "plaza", "camino", "camino", "travesia", "estrada", "calle", "de", "da", "do", "das", "dos", "del", "la", "a", "o", "e", "y", "barrio")
         val w = norm(place.substringBefore(',').substringBefore('(')).split(Regex("[^a-z0-9]+")).filter { it.length > 1 && it !in skip && it.none(Char::isDigit) }
@@ -39,14 +33,9 @@ object StreetCuts {
     }
     fun norm(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace('ñ', 'n')
 
-    /** Tramos con nombre ya encontrados en el mapa: esos no se vuelven a buscar. */
     private val named = HashSet<String>()
     fun needsName(id: String) = synchronized(this) { id !in named }
 
-    /**
-     * El tramo cortado (lat, lon), o null si no hay una calle clara junto al punto.
-     * [streets]: calles del mapa con el mismo nombre que la del aviso (en 1e-5 grados); si no las hay, la calle más cercana.
-     */
     @Synchronized
     fun piece(context: Context, n: Notice, streets: List<IntArray>? = null): List<Pair<Double, Double>>? {
         if (n.id in named) return cache[n.id]
@@ -95,7 +84,6 @@ object StreetCuts {
     }
 }
 
-/** Trozo central de una línea (lat, lon) que crece de 0 a 1 hacia los dos lados. */
 fun growFromMiddle(pts: List<Pair<Double, Double>>, f: Float): List<Pair<Double, Double>> {
     if (pts.size < 2 || f >= 1f) return pts
     val kx = Math.cos(Math.toRadians(pts[0].first))

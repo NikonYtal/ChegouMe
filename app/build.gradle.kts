@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Firma de publicación: se guarda fuera del proyecto y nunca se sube. Sin ella se firma con la clave de depuración.
 val signing = Properties().apply {
     val path = providers.gradleProperty("chegoume.signing").getOrElse("${System.getProperty("user.home")}/ChegouMe-firma/keystore.properties")
     val text = providers.fileContents(layout.projectDirectory.file(path)).asText.orNull
@@ -22,10 +21,9 @@ android {
         applicationId = "io.github.nikonytal.chegoume"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
-        // Solo las arquitecturas que se usan (móviles actuales + emulador): reduce mucho el tamaño del APK
         ndk { abiFilters += if (project.hasProperty("slim")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -57,11 +55,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     packaging {
-        jniLibs { useLegacyPackaging = true }   // librerías nativas comprimidas dentro del APK
-        // Ficheros que solo usan las herramientas de desarrollo (depurador de corrutinas, versiones de librerías)
+        jniLibs { useLegacyPackaging = true }
         resources { excludes += listOf("DebugProbesKt.bin", "META-INF/*.version", "META-INF/**/*.kotlin_module", "kotlin-tooling-metadata.json") }
     }
-    // La app está en español: de los textos de las librerías, solo español y gallego (más el idioma por defecto)
     androidResources { localeFilters += listOf("es", "gl") }
     buildFeatures {
         compose = true
@@ -70,7 +66,8 @@ android {
 
 dependencies {
     implementation(libs.maplibre.android)
-    implementation(libs.okhttp)   // el mismo que ya usa MapLibre
+    implementation(libs.zxing.core)
+    implementation(libs.okhttp)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

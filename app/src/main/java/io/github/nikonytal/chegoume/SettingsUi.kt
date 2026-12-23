@@ -90,7 +90,6 @@ private const val I_NEXT = "M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.5
 private val THEMES = listOf(ThemeMode.System, ThemeMode.Light, ThemeMode.Dark)
 private val SAVERS = listOf("Auto", "On", "Off")
 
-/** Página "Datos y licencias" abierta. Fuera de la pantalla para poder cerrarla al tocar otra vez Ajustes. */
 var creditsOpen by mutableStateOf(false)
 
 @Composable fun cardColor() = if (isDark()) Color(0xFF151E38) else Color.White
@@ -118,7 +117,6 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Ajustes", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = ink, fontSize = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
 
-        // Apariencia: el mapa de muestra cambia con un degradado que lo recorre
         Box(Modifier.cascade(0, 0).fillMaxWidth().height(206.dp).shadow(if (isDark()) 0.dp else 6.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(cardColor())) {
             ThemePreview(themeMode, Modifier.fillMaxSize())
             Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(0f to cardColor().copy(alpha = 0.94f), 0.5f to cardColor().copy(alpha = 0.78f), 1f to cardColor().copy(alpha = 0f))))
@@ -136,7 +134,6 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             }
         }
 
-        // Ahorro de batería
         val green by animateColorAsState(if (saver == "Off") Color(0xFF56617C) else Color(0xFF17774A), tween(320), label = "ahorro")
         Column(Modifier.cascade(0, 1).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(green).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +159,6 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             }
         }
 
-        // Horarios guardados
         Row(
             Modifier.cascade(0, 2).fillMaxWidth().heightIn(min = 74.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF2358C4)).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +172,6 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             Text("Para cuando\nno hay conexión", color = Color(0xFFE2EBFF), fontSize = 12.sp, lineHeight = 16.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
 
-        // Datos y licencias
         Row(
             Modifier.cascade(0, 3).fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(24.dp)).background(cardColor()).clickable { creditsOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -197,7 +192,6 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
 private fun IconBox(icon: String, bg: Color, size: Int, iconModifier: Modifier = Modifier) =
     Box(Modifier.size(size.dp).background(bg, RoundedCornerShape((size / 3).dp)), contentAlignment = Alignment.Center) { Box(iconModifier) { PathIcon(icon, Color.White, 23.dp) } }
 
-/** Selector de opciones con una píldora que se desliza hasta la elegida. */
 @Composable
 private fun Segments(
     labels: List<String>, current: Int, track: Color, thumb: Color, on: Color, off: Color, raised: Boolean = false,
@@ -223,7 +217,6 @@ private fun Segments(
     }
 }
 
-/** Al elegirlo: el círculo se da la vuelta, el sol gira y crece, la luna se balancea. */
 @Composable
 private fun ThemeIcon(i: Int, tint: Color, chosen: Boolean) {
     val a = remember { Animatable(1f) }
@@ -241,13 +234,10 @@ private fun ThemeIcon(i: Int, tint: Color, chosen: Boolean) {
     }) { PathIcon(listOf(I_HALF, I_SUN, I_MOON)[i], tint, 18.dp) }
 }
 
-// ---------------------------------------------------------------- Mapa de muestra
-
 private class MapInk(val ground: Color, val block: Color, val street: Color, val avenue: Color, val sea: Color, val park: Color)
 private val DAY = MapInk(Color(0xFFF3EFE6), Color(0xFFE2DDD0), Color.White, Color(0xFFF6CF6B), Color(0xFF9CC3F5), Color(0xFFCFE3B4))
 private val NIGHT = MapInk(Color(0xFF1B2236), Color(0xFF262F49), Color(0xFF38435F), Color(0xFF8A6A1E), Color(0xFF1C3A6B), Color(0xFF24402F))
 
-/** Posición del frente entre día (0) y noche (1); en Auto se queda a la mitad y se ven los dos. */
 @Composable
 private fun ThemePreview(mode: ThemeMode, modifier: Modifier) {
     val night = animateFloatAsState(when (mode) { ThemeMode.Light -> 0f; ThemeMode.System -> 0.5f; ThemeMode.Dark -> 1f }, tween(900, easing = FastOutSlowInEasing), label = "noche")
@@ -258,7 +248,6 @@ private fun ThemePreview(mode: ThemeMode, modifier: Modifier) {
         else if (n > 0f) drawIntoCanvas { c ->
             c.saveLayer(Rect(Offset.Zero, size), Paint())
             miniMap(NIGHT)
-            // La noche entra desde la derecha con un borde muy suave
             val band = 0.5f; val x = 1f - n * (1f + band)
             drawRect(Brush.linearGradient(0f to Color.Transparent, 1f to Color.Black, start = Offset(size.width * x, 0f), end = Offset(size.width * (x + band), size.height * 0.35f)), blendMode = BlendMode.DstIn)
             c.restore()
@@ -281,12 +270,6 @@ private fun DrawScope.miniMap(k: MapInk) {
     }
 }
 
-// ---------------------------------------------------------------- Cambio de tema de toda la app
-
-/**
- * Cambio suave entre claro y oscuro: se guarda una foto de la pantalla, la app cambia por debajo y la foto se borra con un degradado que la recorre.
- * Solo en ese momento; en móviles modestos o con Android 7 el cambio es directo.
- */
 class ThemeShift {
     var photo by mutableStateOf<ImageBitmap?>(null)
         private set
@@ -314,8 +297,6 @@ class ThemeShift {
     }
 }
 
-// ---------------------------------------------------------------- Datos y licencias
-
 @Composable
 private fun Credits() {
     val ink = floatInk(); val muted = mutedInk()
@@ -341,5 +322,5 @@ private val CREDITS = listOf(
     "Tiempos de los buses" to "Se consultan directamente a Vitrasa desde tu móvil. Si Vitrasa no responde o no hay conexión, se usa el horario guardado ($SCHEDULE_UPDATED).",
     "Paradas y avisos" to "Paradas y cortes de tráfico: datos abiertos del Concello de Vigo (ODC-BY, datos.vigo.org). Accidentes y carreteras: DGT (nap.dgt.es). Avisos de líneas: Vitrasa.",
     "Mapa" to "© OpenStreetMap contributors (ODbL). Teselas de OpenFreeMap con datos de OpenMapTiles: Vigo va incluido en la app, del 14 dic 2026, y el resto se descarga al moverte. Motor: MapLibre Native. Calles para las rutas a pie: OpenStreetMap.",
-    "Imágenes y letra" to "Fotos de calles de Vigo: EAPI y lolailo / Mapillary (CC BY-SA 4.0), recortadas y difuminadas. Iconos: Phosphor (MIT). Letra: Plus Jakarta Sans (OFL).",
+    "Imágenes y letra" to "Fotos de calles de Vigo: EAPI y lolailo / Mapillary (CC BY-SA 4.0), recortadas y difuminadas. Iconos: Phosphor (MIT). Lector de QR: ZXing (Apache 2.0). Letra: Plus Jakarta Sans (OFL).",
 )

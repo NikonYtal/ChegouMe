@@ -100,14 +100,11 @@ import org.maplibre.geojson.Point
 import kotlin.math.abs
 import kotlin.math.ln
 
-// MapLibre usa teselas de 512 px: su nivel de zoom es 1 menos que el de los mapas de 256 px de antes.
-private const val MIN_ZOOM_FOR_STOPS = 12.6   // las paradas empiezan a aparecer aquí (con fundido)
-private const val FULL_ZOOM_FOR_STOPS = 13.8  // y se ven del todo a partir de aquí
-private const val BUBBLE_ZOOM = 16.7          // con este zoom o más, sale el bocadillo de la parada que tienes en el centro
-private const val LOCATE_ZOOM = 16.5          // zoom final de "Mi ubicación"
-/** Zoom más amplio para la ubicación automática al abrir la app (se puede acercar con los dedos). */
+private const val MIN_ZOOM_FOR_STOPS = 12.6
+private const val FULL_ZOOM_FOR_STOPS = 13.8
+private const val BUBBLE_ZOOM = 16.7
+private const val LOCATE_ZOOM = 16.5
 const val AUTO_LOCATE_ZOOM = 15.4
-/** Si no es null, el próximo vuelo a la ubicación usa este zoom (y se borra). */
 var locateZoomOverride: Double? = null
 var lastLocateZoom: Double? = null
 private const val DEFAULT_ZOOM = 13.0
@@ -121,11 +118,9 @@ private const val BUSES_SOURCE = "vigobus-live-buses"
 private const val BUSES_LAYER = "vigobus-live-buses-layer"
 private const val ICON_LIVE_BUS = "icon-live-bus"
 private const val BUSES_DOT_LAYER = "vigobus-live-buses-dot"
-/** El usuario ha movido el mapa con el dedo desde que abrió la ruta. */
 private var mapTouched = false
 private const val BUS_METERS_PER_MIN = 250.0
 
-/** Punto (lat, lon) a [d] metros del inicio del trazado. */
 private fun pointAt(pts: List<Triple<Double, Double, Int>>, d: Double): Pair<Double, Double>? {
     if (pts.isEmpty()) return null
     var lo = 0; var hi = pts.size - 1
@@ -138,7 +133,6 @@ private fun pointAt(pts: List<Triple<Double, Double, Int>>, d: Double): Pair<Dou
 }
 private val roundedCache = java.util.IdentityHashMap<RoutePattern, List<Triple<Double, Double, Int>>>()
 
-/** Trazado con las esquinas muy ligeramente redondeadas (media en ±8 m cada 4 m); los extremos se quedan como están. */
 private fun roundedPts(p: RoutePattern): List<Triple<Double, Double, Int>> = synchronized(roundedCache) {
     roundedCache.getOrPut(p) {
         val src = p.pts
@@ -176,9 +170,7 @@ private const val CUTS_GLOW = "vigobus-cuts-glow"
 private const val CUTS_LINE = "vigobus-cuts-line"
 private const val CUTS_LABEL = "vigobus-cuts-label"
 private const val USER_SOURCE = "vigobus-user"
-// Paradas que caen y ondas de "Mi ubicación": las pinta el propio mapa, así van siempre pegadas a su sitio
 private const val RAIN_SOURCE = "vigobus-rain"
-// Paradas ya caídas: la capa azul normal solo enseña estas (las demás caen al verse por primera vez)
 private const val LANDED_SOURCE = "vigobus-stops-landed"
 private const val RAIN_LAYER = "vigobus-rain-stops"
 private const val RAIN_SHADOW_LAYER = "vigobus-rain-shadow"
@@ -188,10 +180,8 @@ private const val USER_LAYER = "vigobus-user-dot"
 private const val ICON_USER_DOT = "icon-user-dot"
 private const val ICON_USER_ARROW = "icon-user-arrow"
 
-/** Hacia dónde mira el móvil, en grados desde el norte (NaN mientras no hay brújula). */
 private val userHeading = androidx.compose.runtime.mutableFloatStateOf(Float.NaN)
 
-/** Tu ubicación: círculo verde con borde blanco y, si hay brújula, una flecha blanca que apunta hacia donde miras. */
 private fun userIcon(sizePx: Float, arrow: Boolean): android.graphics.Bitmap {
     val s = sizePx.toInt().coerceAtLeast(8)
     val bmp = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
@@ -205,7 +195,7 @@ private fun userIcon(sizePx: Float, arrow: Boolean): android.graphics.Bitmap {
     if (arrow) {
         p.color = AndroidColor.WHITE
         val path = android.graphics.Path().apply {
-            moveTo(r, r * 0.30f)              // punta
+            moveTo(r, r * 0.30f)
             lineTo(r + r * 0.42f, r * 1.50f)
             lineTo(r, r * 1.18f)
             lineTo(r - r * 0.42f, r * 1.50f)
@@ -219,7 +209,6 @@ private fun userIcon(sizePx: Float, arrow: Boolean): android.graphics.Bitmap {
     return bmp
 }
 
-/** Mapa de calles (OpenStreetMap, vectorial vía OpenFreeMap) con las paradas visibles al acercar. */
 @Composable
 fun StopMap(
     stops: List<Stop>,
@@ -232,10 +221,9 @@ fun StopMap(
     onSelect: (Stop) -> Unit,
 ) {
     val context = LocalContext.current
-    val head = headerZone()   // zona de arriba que tapa la píldora
+    val head = headerZone()
     val headPx by rememberUpdatedState(with(androidx.compose.ui.platform.LocalDensity.current) { head.toPx() })
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    // Paradas a menos de 200 m de cada una (para que un bocadillo no tape una parada vecina)
     val neighborCache = remember(stops) { HashMap<Int, List<Stop>>() }
     fun neighborsOf(st: Stop): List<Stop> = neighborCache.getOrPut(st.id) {
         stops.filter { it.id != st.id && kotlin.math.abs(it.lat - st.lat) < 0.002 && distanceMeters(it.lat, it.lon, st.lat, st.lon) < 200.0 }
@@ -249,35 +237,30 @@ fun StopMap(
     val stopsById = remember(stops) { stops.associateBy { it.id } }
 
     val activity = context as ComponentActivity
-    // El mapa vive mientras viva la actividad: al cambiar de pestaña no se destruye
-    // (no hay parpadeo negro, no se recarga el estilo y la cámara se queda donde estaba).
     val holder = remember {
         MapHolder.forActivity(activity, MapLibre.getInstance(context).let { installMapTiles(context); context }, currentFocus, dark)
     }
     val mapView = holder.view
-    // Mientras el mapa carga se ve el color de fondo del propio mapa (nunca blanco)
     androidx.compose.runtime.SideEffect {
         mapView.setBackgroundColor(AndroidColor.parseColor(if (dark) "#1F1B16" else "#F8F4F0"))
     }
     val stage = remember { MapStage() }
-    var picked by remember { mutableStateOf<Int?>(null) }        // parada con la ficha abierta
-    var popping by remember { mutableStateOf<Int?>(null) }       // su marca está saltando en el lienzo: aún no la pinta el mapa
+    var picked by remember { mutableStateOf<Int?>(null) }
+    var popping by remember { mutableStateOf<Int?>(null) }
     val calm = Motion.calm(context)
-    var drawingRoute by remember { mutableStateOf(false) }   // mientras la ruta se dibuja no se mueve nada más
+    var drawingRoute by remember { mutableStateOf(false) }
     var noticeNow by remember { mutableStateOf(System.currentTimeMillis()) }
     var zoom by remember { mutableStateOf(holder.map?.cameraPosition?.zoom ?: if (focus != null) FOCUS_ZOOM else DEFAULT_ZOOM) }
     var map by remember { mutableStateOf(holder.map) }
     var dragHiddenId by remember { mutableIntStateOf(-1) }
     var shownBubbleIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    val bubbleRects = remember { HashMap<Int, androidx.compose.ui.geometry.Rect>() }   // dónde está cada bocadillo (pantalla)
-    var mapOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }   // bocadillo escondido mientras arrastras desde él
+    val bubbleRects = remember { HashMap<Int, androidx.compose.ui.geometry.Rect>() }
+    var mapOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var camTick by remember { mutableIntStateOf(0) }
-    // Tramos de las calles cortadas y el que se está enseñando (al tocar su valla)
     var cuts by remember { mutableStateOf<Map<String, List<Pair<Double, Double>>>>(emptyMap()) }
-    var cutOn by remember { mutableStateOf<String?>(null) }                  // cambia con cada movimiento de cámara
-    var bubbleStops by remember { mutableStateOf<List<Stop>>(emptyList()) }   // paradas con bocadillo (máx. 3)
+    var cutOn by remember { mutableStateOf<String?>(null) }
+    var bubbleStops by remember { mutableStateOf<List<Stop>>(emptyList()) }
     val pickScope = androidx.compose.runtime.rememberCoroutineScope()
-    // "Poner en el mapa": el pin cae donde tocas y, un momento después, vuelve a Paradas con ese punto
     fun pickAt(m: MapLibreMap, lat: Double, lon: Double, st: Stop?) {
         if (MapPick.drop != null) return
         val px = m.projection.toScreenLocation(LatLng(lat, lon))
@@ -298,7 +281,6 @@ fun StopMap(
         holder.onMapReady = { m -> map = m }
         holder.onZoom = { z -> zoom = z; camTick++ }
         holder.onTap = { m, point ->
-            // Un margen alrededor del toque para acertar con el dedo
             val px = m.projection.toScreenLocation(point)
             val area = RectF(px.x - 28f, px.y - 28f, px.x + 28f, px.y + 28f)
             val hit = (if (currentRoute == null) m.queryRenderedFeatures(area, STOPS_LAYER, FOCUS_LAYER) else emptyList()).firstOrNull()
@@ -308,8 +290,6 @@ fun StopMap(
             else if (stop != null) { pick(stop); currentSelect(stop); true }
             else {
                 val notice = m.queryRenderedFeatures(area, NOTICES_LAYER, CUTS_LINE, CUTS_GLOW).firstOrNull()?.getStringProperty("id")
-                // Calle cortada: el primer toque dibuja el tramo; el segundo abre el aviso
-                // Calle cortada: el primer toque dibuja el tramo; el segundo abre su tarjeta. Lo demás, la tarjeta directamente
                 if (notice != null && notice in cuts && cutOn != notice) { cutOn = notice; Notices.open = false; Notices.card = null; true }
                 else if (notice != null) { mapEmptyTap(); if (notice !in cuts) cutOn = null; Notices.open = false; Notices.card = notice; true }
                 else { cutOn = null; Notices.open = false; Notices.card = null; mapEmptyTap(); false }
@@ -326,14 +306,12 @@ fun StopMap(
         )
     }
 
-    // Paradas como una sola fuente de datos: más ligero que 1.156 marcadores sueltos
     val stopFeatures = remember(stops) {
         FeatureCollection.fromFeatures(stops.map { s ->
             Feature.fromGeometry(Point.fromLngLat(s.lon, s.lat)).also { it.addNumberProperty("id", s.id) }
         })
     }
 
-    // Lo que se ve de tu flecha: se desliza hasta cada posición nueva en vez de saltar
     var shownUser by remember { mutableStateOf(userLoc) }
     fun userCollection(): FeatureCollection {
         val u = shownUser
@@ -341,14 +319,11 @@ fun StopMap(
         else FeatureCollection.fromFeatures(listOf(Feature.fromGeometry(Point.fromLngLat(u.second, u.first))))
     }
 
-    // ---- Animaciones sobre el mapa ----
     val markImage = remember { busIcon(34f * context.resources.displayMetrics.density, "#D32F2F").asImageBitmap() }
     val stopImage = remember { busIcon(30f * context.resources.displayMetrics.density, "#1565C0").asImageBitmap() }
     var styleTick by remember { mutableIntStateOf(0) }
     fun hex(line: String) = "#%06X".format(0xFFFFFF and routeColor(line, dark).toArgb())
 
-    // Calles cortadas: al tocar su valla, el tramo cortado se dibuja en rojo
-    /** Corte que todavía no ha empezado pero es hoy: valla tenue con la hora. */
     fun soon(n: Notice, now: Long) = n.kind == NoticeKind.Closed && n.stage(now) == 0 && !n.activeNow(now)
     var cutShown by remember { mutableStateOf<Pair<String, List<Pair<Double, Double>>>?>(null) }
     fun cutCollection(): FeatureCollection = FeatureCollection.fromFeatures(listOfNotNull(cutShown).flatMap { (id, pts) ->
@@ -360,7 +335,6 @@ fun StopMap(
             n.hours != null -> "Cortada hasta las ${hm(n.hours.last)}"
             else -> "Cortada"
         }
-        // La etiqueta, en el centro del tramo y solo cuando ya está entero
         val full = cuts[id]?.size == pts.size
         listOfNotNull(
             Feature.fromGeometry(LineString.fromLngLats(pts.map { Point.fromLngLat(it.second, it.first) })).also { it.addStringProperty("id", id) },
@@ -369,7 +343,6 @@ fun StopMap(
     })
     fun noticeCollection(): FeatureCollection {
         val now = System.currentTimeMillis()
-        // En el mapa solo lo que afecta en este momento
         return FeatureCollection.fromFeatures(Notices.traffic.filter { it.lat != null && it.kind != NoticeKind.Info && (it.activeNow(now) && (calm || it.id in landed) || soon(it, now)) }.map { n ->
             val later = soon(n, now)
             val at = if (!later) "" else n.hours?.let { "%02d:%02d".format(it.first / 60, it.first % 60) }
@@ -380,12 +353,10 @@ fun StopMap(
         })
     }
 
-    /** Dibuja (o borra) la ruta: tramo ya recorrido tenue, tramo por venir en rojo y paradas que quedan. */
     fun applyRoute(style: Style, r: ActiveRoute?, hidden: Boolean = false) {
         RouteDraw.remove(style)
         listOf(ROUTE_CASING, ROUTE_PAST, ROUTE_AHEAD, ROUTE_WALK, ROUTE_STOPS_LAYER).forEach { style.removeLayer(it) }
         listOf(ROUTE_SOURCE, ROUTE_STOPS_SOURCE).forEach { style.removeSource(it) }
-        // Con una ruta en pantalla se ocultan las demás paradas: no tapan el recorrido
         style.getLayer(STOPS_LAYER)?.setProperties(PropertyFactory.visibility(if (r == null) Property.VISIBLE else Property.NONE))
         if (r == null) return
         val lines = ArrayList<Feature>()
@@ -458,8 +429,6 @@ fun StopMap(
         style.addSource(GeoJsonSource(LANDED_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
         val dots = SymbolLayer(STOPS_LAYER, LANDED_SOURCE).withProperties(
             PropertyFactory.iconImage(ICON_STOP),
-            // Aparecen con un fundido (transparencia y tamaño) entre dos niveles de zoom
-            // Con ahorro de batería, como antes: un fundido según el zoom, sin animación
             if (bloomed && Motion.calm(context)) markOpacity() else PropertyFactory.iconOpacity(if (stopsUp) 1f else 0f),
             PropertyFactory.iconSize(
                 Expression.interpolate(
@@ -477,7 +446,6 @@ fun StopMap(
         dots.minZoom = MIN_ZOOM_FOR_STOPS.toFloat()
         dots.iconOpacityTransition = org.maplibre.android.style.layers.TransitionOptions(220, 0)
         style.addLayer(dots)
-        // Lluvia de paradas: la parada estirada al caer y aplastada al tocar el suelo (9 pasos), y su sombra
         val base = busIcon(30f * density, "#1565C0")
         fun squash(sx: Float, sy: Float): android.graphics.Bitmap {
             val b = android.graphics.Bitmap.createBitmap((base.width * 1.3f).toInt(), base.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -508,7 +476,6 @@ fun StopMap(
         style.addLayer(
             SymbolLayer(FOCUS_LAYER, STOPS_SOURCE).withProperties(
                 PropertyFactory.iconImage(ICON_FOCUS),
-                // Crece con el zoom igual que las demás paradas: solo un poco más grande, para que se note la marcada
                 PropertyFactory.iconSize(
                     Expression.interpolate(
                         Expression.linear(), Expression.zoom(),
@@ -524,18 +491,15 @@ fun StopMap(
         )
         for (k in NoticeKind.entries) style.addImage("notice-$k", noticeSprite(k, density))
         style.addSource(GeoJsonSource(NOTICES_SOURCE, noticeCollection()))
-        // Como las paradas: aparecen con fundido al acercarse y crecen poco a poco
         style.addLayer(SymbolLayer(NOTICES_LAYER, NOTICES_SOURCE).withProperties(
             PropertyFactory.iconOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(),
                 Expression.stop(MIN_ZOOM_FOR_STOPS.toFloat(), 0f),
                 Expression.stop(FULL_ZOOM_FOR_STOPS.toFloat(), Expression.switchCase(Expression.get("soon"), Expression.literal(0.5f), Expression.literal(1f))))),
             PropertyFactory.iconImage(Expression.get("k")), PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true),
-            // A qué hora empieza, debajo de la valla de un corte de más tarde
             PropertyFactory.textField(Expression.get("at")), PropertyFactory.textFont(arrayOf("Noto Sans Bold")), PropertyFactory.textSize(11f),
             PropertyFactory.textColor(AndroidColor.parseColor(if (dark) "#FF8A8C" else "#C62828")),
             PropertyFactory.textHaloColor(AndroidColor.parseColor(if (dark) "#1F1B16" else "#F8F4F0")), PropertyFactory.textHaloWidth(1.6f),
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP), PropertyFactory.textOffset(arrayOf(0f, 1.2f)), PropertyFactory.textAllowOverlap(true),
-            // De lejos solo la valla; la hora aparece al acercarse
             PropertyFactory.textOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(15f, 0f), Expression.stop(15.8f, 1f))),
             PropertyFactory.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
                 Expression.stop(MIN_ZOOM_FOR_STOPS.toFloat(), 0.24f), Expression.stop(FULL_ZOOM_FOR_STOPS.toFloat(), 0.34f),
@@ -547,7 +511,6 @@ fun StopMap(
             fun fade(a: Float) = Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(MIN_ZOOM_FOR_STOPS.toFloat(), 0f), Expression.stop(FULL_ZOOM_FOR_STOPS.toFloat(), a))
             fun width(a: Float, b: Float, c: Float) = Expression.interpolate(Expression.exponential(1.4f), Expression.zoom(), Expression.stop(13f, a), Expression.stop(16f, b), Expression.stop(18.5f, c))
             fun add(l: org.maplibre.android.style.layers.Layer) { if (style.getLayer(STOPS_LAYER) != null) style.addLayerBelow(l, STOPS_LAYER) else style.addLayer(l) }
-            // Un halo muy suave y una línea fina: se ve sin tapar la calle
             add(LineLayer(CUTS_GLOW, CUTS_SOURCE).withProperties(
                 PropertyFactory.lineColor(red), PropertyFactory.lineWidth(width(3f, 7f, 13f)), PropertyFactory.lineBlur(2.5f),
                 PropertyFactory.lineOpacity(fade(0.2f)), PropertyFactory.lineCap(Property.LINE_CAP_ROUND)))
@@ -569,7 +532,6 @@ fun StopMap(
         ))
         style.addSource(GeoJsonSource(USER_SOURCE, userCollection()))
         style.addImage(ICON_USER_DOT, userIcon(30f * density, arrow = false))
-        // Flecha diseñada por Marcos (un poco más oscura en modo claro para que destaque sobre el mapa claro)
         val arrowPx = (22f * density).toInt()
         val arrowBmp = android.graphics.BitmapFactory.decodeResource(context.resources, if (dark) R.drawable.arrow_user_dark else R.drawable.arrow_user_light)
         style.addImage(ICON_USER_ARROW, android.graphics.Bitmap.createScaledBitmap(arrowBmp, arrowPx, arrowPx, true))
@@ -586,24 +548,19 @@ fun StopMap(
         applyRoute(style, currentRoute)
     }
 
-    // Estilo claro/oscuro (se recarga al cambiar de tema)
     LaunchedEffect(map, dark, mapReload.intValue) {
         val m = map ?: return@LaunchedEffect
         if (holder.styleDark == dark && holder.styleLoad == mapReload.intValue && m.style != null) return@LaunchedEffect
         holder.styleDark = dark; holder.styleLoad = mapReload.intValue
-        // Al recargar se cambia la dirección de las teselas: si es la misma, MapLibre conserva los huecos que fallaron
         val n = mapReload.intValue
         val json = styles.getValue(dark).let { if (n == 0) it else it.replace("/planet/app/", "/planet/app$n/") }
         m.setStyle(Style.Builder().fromJson(json)) { style -> addOverlays(style); styleTick++; Motion.mapReady = true }
     }
 
-    // Con ahorro de batería, edificios planos en vez de en 3D
     LaunchedEffect(map, styleTick, liteVersion.intValue) {
         val st = map?.style ?: return@LaunchedEffect
         val lite = Motion.calm(context)
         fun z(vararg s: Pair<Float, Float>) = Expression.interpolate(Expression.linear(), Expression.zoom(), *s.map { Expression.stop(it.first, it.second) }.toTypedArray())
-        // Al pasar al zoom 14 el mapa cambia a sus datos completos: en vez de saltar de golpe, los edificios
-        // en 3D se van marcando y los planos se van apagando a lo largo de medio nivel de zoom (sin animación: sigue a tu zoom)
         st.getLayer("building-3d")?.setProperties(PropertyFactory.visibility(if (lite) Property.NONE else Property.VISIBLE),
             PropertyFactory.fillExtrusionOpacity(z(14f to 0f, 14.6f to 0.8f)))
         st.getLayer("building")?.let { b ->
@@ -612,7 +569,6 @@ fun StopMap(
         }
         st.getLayer("road_path_pedestrian")?.setProperties(PropertyFactory.lineOpacity(z(14f to 0f, 14.5f to 1f)))
     }
-    // Las paradas caen en su sitio al acercarse lo bastante (también al abrir la app); al alejarse se apagan
     LaunchedEffect(map, styleTick, Motion.revealed) {
         val m = map ?: return@LaunchedEffect
         if (bloomed || !Motion.revealed || m.style == null) return@LaunchedEffect
@@ -626,33 +582,30 @@ fun StopMap(
         val rainSrc = { m.style?.getSourceAs<GeoJsonSource>(RAIN_SOURCE) }
         val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
         rainSrc()?.setGeoJson(empty)
-        // Con ahorro de batería, como antes: todas, con un fundido según el zoom
         if (Motion.calm(context)) { stopsUp = true; landedSrc()?.setGeoJson(stopFeatures); layer.setProperties(markOpacity()); return@LaunchedEffect }
 
         val feat = HashMap<Int, Feature>(stops.size * 2)
         stopFeatures.features()?.forEach { f -> f.getNumberProperty("id")?.toInt()?.let { feat[it] = f } }
         val landed = LinkedHashSet<Int>()
-        val falling = HashMap<Int, Double>()          // parada -> segundo en que empieza a caer
+        val falling = HashMap<Int, Double>()
         fun now() = System.nanoTime() / 1e9
         var dirty = false; var flushedAt = 0.0
         fun flush() {
             landedSrc()?.setGeoJson(FeatureCollection.fromFeatures(landed.mapNotNull { feat[it] })); dirty = false; flushedAt = now()
         }
-        /** Paradas dentro de la pantalla (más un pequeño margen). */
         fun inView(margin: Double): List<Stop> {
             val bb = m.projection.visibleRegion.latLngBounds
             val dLat = (bb.latitudeNorth - bb.latitudeSouth) * margin; val dLon = (bb.longitudeEast - bb.longitudeWest) * margin
             val s0 = bb.latitudeSouth - dLat; val n0 = bb.latitudeNorth + dLat; val w0 = bb.longitudeWest - dLon; val e0 = bb.longitudeEast + dLon
             return stops.filter { it.lat in s0..n0 && it.lon in w0..e0 }
         }
-        // Si ya estaban fuera (cambio de tema, vuelta del ahorro), se quedan como están, sin animar
         if (stopsUp && zoom >= STOPS_OFF_ZOOM) inView(0.05).forEach { landed += it.id } else stopsUp = false
         flush(); layer.setProperties(PropertyFactory.iconOpacity(if (stopsUp) 1f else 0f))
 
         var firstWave = false; var lastCam: org.maplibre.android.camera.CameraPosition? = null; var checkedAt = 0.0
         var hideAt = -1.0; var raining = false
         val drop = 0.2
-        val flushedAt2 = HashMap<Int, Double>()     // cuándo entró cada parada en la capa normal
+        val flushedAt2 = HashMap<Int, Double>()
         while (true) {
             val t = now(); val z = zoom
             val want = if (stopsUp) z >= STOPS_OFF_ZOOM else z >= STOPS_ON_ZOOM
@@ -662,14 +615,12 @@ fun StopMap(
                 else { falling.clear(); flushedAt2.clear(); rainSrc()?.setGeoJson(empty); raining = false; layer.setProperties(PropertyFactory.iconOpacity(0f)); hideAt = t + 0.26 }
             }
             if (hideAt > 0 && t >= hideAt) { landed.clear(); flush(); hideAt = -1.0 }
-            // Al moverte, las paradas que entran en pantalla por primera vez también caen
             if (stopsUp) {
                 val cam = m.cameraPosition
                 if (cam != lastCam && t - checkedAt > 0.1) {
                     lastCam = cam; checkedAt = t
                     val fresh = inView(0.0).filter { it.id !in landed && it.id !in falling }
                     if (firstWave && fresh.isNotEmpty()) {
-                        // Onda que sale del centro: cada parada cae cuando le llega, nunca más de RAIN_MAX en el aire
                         val pr = m.projection; val cx = mapViewW(m) / 2f; val cy = mapViewH(m) / 2f
                         val order = fresh.map { s -> val p = pr.toScreenLocation(LatLng(s.lat, s.lon)); s to kotlin.math.hypot((p.x - cx).toDouble(), (p.y - cy).toDouble()) }.sortedBy { it.second }
                         val air = java.util.PriorityQueue<Double>()
@@ -703,9 +654,7 @@ fun StopMap(
                         }
                     } else {
                         val v = u - drop
-                        // Ya quieta: pasa a la capa normal y, tras un momento solapadas, sale de la lluvia
                         if (v >= 0.3 && id !in landed) { landed += id; dirty = true }
-                        // Sale de la lluvia solo cuando la capa normal ya la enseña (se actualiza por detrás)
                         val inLayer = flushedAt2[id]
                         if (inLayer != null && t - inLayer > 0.25) { it.remove(); flushedAt2.remove(id); continue }
                         val k = kotlin.math.exp(-13 * v) * kotlin.math.cos(24 * v)
@@ -721,11 +670,10 @@ fun StopMap(
             if (falling.isEmpty() && !dirty && hideAt < 0) delay(90) else androidx.compose.runtime.withFrameNanos { }
         }
     }
-    // Cada valla cae en su calle la primera vez que se ve en pantalla
     LaunchedEffect(map, styleTick, camTick, Notices.city.list, Notices.roads.list, noticeNow, Motion.mapShown, bloomed, drawingRoute) {
         val m = map ?: return@LaunchedEffect
         if (calm || !bloomed || !Motion.mapShown || drawingRoute || m.cameraPosition.zoom < 13.2 || m.style == null) return@LaunchedEffect
-        delay(140)   // con el mapa quieto: cada movimiento vuelve a empezar la espera
+        delay(140)
         val now = System.currentTimeMillis(); val w = mapViewW(m); val h = mapViewH(m)
         val fresh = Notices.traffic.filter { n ->
             n.lat != null && n.id !in landed && n.kind != NoticeKind.Info && stage.drops.none { it.id == n.id } && n.activeNow(now) &&
@@ -743,7 +691,6 @@ fun StopMap(
             delay(if (moved) 60 else 350); stage.drops = stage.drops - batch.toSet()
         }
     }
-    // Al cerrarse la ficha, la parada deja de estar marcada
     LaunchedEffect(Unit) {
         var up = false
         snapshotFlow { sheetProgress.value to sheetProgress.targetValue }.collect { (v, to) ->
@@ -751,14 +698,12 @@ fun StopMap(
             if (up && to < 0.5f && v < 0.98f) { up = false; picked = null; popping = null; stage.tap = null }
         }
     }
-    // El lienzo entrega la marca al mapa en cuanto deja de moverse (así nunca se despega de su sitio al arrastrar)
     LaunchedEffect(stage.tap) {
         val tap = stage.tap ?: return@LaunchedEffect
         val moved = movedWithin(1150) { camTick }
         popping = null
         delay(if (moved) 60 else 200); if (stage.tap === tap) stage.tap = null
     }
-    // Una sola marca por parada: la marcada (roja) se quita de la capa de las azules
     LaunchedEffect(map, styleTick, focus, picked, popping) {
         val st = map?.style ?: return@LaunchedEffect
         val id = picked ?: focus?.id ?: -1
@@ -766,7 +711,6 @@ fun StopMap(
         st.getLayerAs<SymbolLayer>(FOCUS_LAYER)?.setFilter(Expression.eq(Expression.get("id"), Expression.literal(if (popping == id) -1 else id)))
     }
 
-    // "Ver en el mapa": ir a la parada y marcarla en rojo
     LaunchedEffect(map, focus) {
         val m = map ?: return@LaunchedEffect
         val f = focus
@@ -776,7 +720,6 @@ fun StopMap(
         }
     }
 
-    // Ruta pedida desde una parada: dibujarla y encuadrarla
     LaunchedEffect(map, route) {
         val mp = map ?: return@LaunchedEffect
         val st = mp.style ?: return@LaunchedEffect
@@ -792,7 +735,6 @@ fun StopMap(
             while (l != null) {
                 val leg = l
                 val line = roundedPts(leg.pattern).filter { it.third > leg.distAtStop && (leg.endDist == null || it.third < leg.endDist) }
-                // Un punto cada ~12 m: a la vista es igual y cuesta la tercera parte
                 val pts = listOf(leg.stop.lat to leg.stop.lon) + line.filterIndexed { i, _ -> i % 3 == 0 || i == line.size - 1 }.map { it.first to it.second } + listOfNotNull(leg.destStop?.let { it.lat to it.lon })
                 val on = leg.pattern.stops.filter { it.second >= leg.distAtStop && (leg.endDist == null || it.second <= leg.endDist) }.mapNotNull { stopsById[it.first] }.map { it.lat to it.lon }
                 if (pts.size >= 2) legs.add(RouteLeg(pts, on, hex(leg.pattern.line)))
@@ -800,10 +742,9 @@ fun StopMap(
             }
             launch {
                 try {
-                    delay(420)          // deja empezar el viaje de la cámara y bajar la ficha
+                    delay(420)
                     RouteDraw.run(mp, legs, 1.7, dark, STOPS_LAYER)
                 } finally {
-                    // Pase lo que pase, la ruta de verdad queda dibujada en el mapa
                     if (shownRoute === r) mp.style?.let { s ->
                         s.getLayer(ROUTE_CASING)?.setProperties(PropertyFactory.lineOpacity(1f))
                         s.getLayer(ROUTE_PAST)?.setProperties(PropertyFactory.lineOpacity(PAST_ALPHA))
@@ -833,7 +774,6 @@ fun StopMap(
         }
     }
 
-    // Buses de la línea en movimiento: posición estimada con los minutos que anuncia Vitrasa (≈ 300 m/min hacia atrás desde la parada)
     val liteV = liteVersion.intValue
     androidx.compose.runtime.DisposableEffect(Unit) {
         val rc = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { liteVersion.intValue++ } }
@@ -851,13 +791,11 @@ fun StopMap(
         val fleet = BusFleet(r.distAtStop.toDouble(), pts.last().third.toDouble(), BUS_METERS_PER_MIN / 60)
         fun clock() = android.os.SystemClock.elapsedRealtime() / 1000.0
         fun mine(stopId: Int, b: Bus) = isOnPattern(context, stopId, b, r.pattern)
-        var framed = false                   // ya se ha encuadrado el mapa para que se vea el bus
-        var scheduledIn: Double? = null      // sin tiempo real: segundo (clock) en que sale de cabecera el próximo bus según el horario
-        // Consultas a Vitrasa, aparte para que el dibujo no se pare mientras responde
+        var framed = false
+        var scheduledIn: Double? = null
         mapTouched = false
         val opened = clock()
         launch {
-            // Si la línea tiene variantes con el mismo destino, solo sirven las paradas comunes: por las otras el bus quizá no pase
             val variants = withContext(Dispatchers.IO) { loadRoutes(context) }.filter { p ->
                 p.line == r.pattern.line && routeKey(p.headsign) == routeKey(r.pattern.headsign) && p.stops.any { it.first == r.stop.id }
             }.map { p -> p.stops.map { it.first }.toSet() }
@@ -870,7 +808,6 @@ fun StopMap(
                 if (res != null && mins != null && !res.theoretical) {
                     lastLive = clock(); scheduledIn = null
                     fleet.update(mins, clock(), lag = 7.0, hidden = true)
-                    // Se sitúan los dos que llegan antes; los demás, por tiempo y con el ritmo que llevan esos
                     val skip = mins.size - fleet.driving.count { it.listed }
                     for ((n, b) in fleet.driving.filter { it.listed }.withIndex()) {
                         val k = n + skip
@@ -886,7 +823,6 @@ fun StopMap(
                         }
                         b.visible = true
                     }
-                    // La primera vez, que se vean a la vez la parada y el bus que llega antes (cuando la ruta ya está dibujada)
                     if (!framed) while (drawingRoute) delay(50)
                     val lead = fleet.buses.firstOrNull { it.visible && it.phase != MovingBus.Phase.Leaving }
                     if (!framed && lead != null && clock() - opened < 20 && !mapTouched) pointAt(pts, if (lead.departAt != null) 0.0 else lead.d)?.let { (la, lo) ->
@@ -897,7 +833,6 @@ fun StopMap(
                         if (fit != null) mp.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(fit).zoom(fit.zoom.coerceAtMost(16.5)).build()), 900)
                     }
                 } else {
-                    // Sin tiempo real no se inventa la posición de un bus que ya salió: solo se enseña el que espera en cabecera
                     if (clock() - lastLive > 45) fleet.buses.clear()
                     scheduledIn = mins?.map { it * 60 - fleet.stopAt / fleet.cruise }?.filter { it > 30 }?.minOrNull()?.let { clock() + it }
                 }
@@ -905,10 +840,10 @@ fun StopMap(
                 delay(if (res == null) 6_000 else if (near) 10_100 else 15_000)
             }
         }
-        val added = HashSet<Int>()           // dibujos con las luces de freno ya cargados en este mapa
+        val added = HashSet<Int>()
         var lastStep = 0.0
-        val born = HashMap<MovingBus, Double>()   // cuándo se vio cada bus por primera vez: brota con un rebote
-        delay(if (calm) 0 else 1900)              // primero se dibuja la ruta
+        val born = HashMap<MovingBus, Double>()
+        delay(if (calm) 0 else 1900)
         while (true) {
             val st = mp.style
             if (st != null) {
@@ -917,7 +852,6 @@ fun StopMap(
                     else for (b in 0 until BUS_HEADINGS) st.addImage("bus3d-$b", busSprite(b, density))
                     added.clear()
                     st.addSource(GeoJsonSource(BUSES_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
-                    // Con mucho zoom out el modelo se haría minúsculo: debajo va un punto naranja que sigue visible
                     if (!lite) st.addLayer(CircleLayer(BUSES_DOT_LAYER, BUSES_SOURCE).withProperties(
                         PropertyFactory.circleColor("#F57C00"), PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(2f),
                         PropertyFactory.circleRadius(Expression.interpolate(Expression.linear(), Expression.zoom(),
@@ -941,7 +875,6 @@ fun StopMap(
                             Expression.stop(12f, 0.0f), Expression.stop(13.5f, grown(0.45f)), Expression.stop(15f, grown(0.75f)), Expression.stop(16.5f, grown(1f)), Expression.stop(18.5f, grown(1.4f)))),
                     ))
                 }
-                // La línea ya viene con las esquinas redondeadas (roundedPts): el bus sigue la misma curva y el rumbo sale de ella
                 fun smoothPt(d: Double) = pointAt(pts, d)
                 fun angleAt(d: Double): Double {
                     val la0 = pointAt(pts, (d - 4).coerceAtLeast(0.0)); val lb = pointAt(pts, d + 4)
@@ -953,7 +886,6 @@ fun StopMap(
                 fun bucketAt(d: Double) = toBucket(angleAt(d))
                 val feats = ArrayList<Feature>()
                 val t = clock()
-                // De vuelta de tener la app cerrada un rato: cada bus ya está en su sitio, sin recorrer de golpe lo que faltaba
                 if (lastStep > 0 && t - lastStep > 4) fleet.driving.forEach { it.place(t, fleet.stopAt, fleet.cruise) }
                 fleet.step(t, if (lastStep == 0.0) 0.02 else (t - lastStep).coerceIn(0.001, 0.3)); lastStep = t
                 val waiting = fleet.driving.filter { it.waiting(t) }
@@ -975,7 +907,6 @@ fun StopMap(
                         })
                     })
                 }
-                // El primer bus que aún no ha salido de cabecera
                 val parked = (waiting.filter { it.visible }.mapNotNull { it.departAt } + listOfNotNull(scheduledIn?.takeIf { it > t })).minOrNull()?.let { (it - t) / 60 }
                 if (parked != null) {
                     pointAt(pts, 0.0)?.let { (la, lo) ->
@@ -990,7 +921,6 @@ fun StopMap(
         }
     }
 
-    // Vibración suave del autobús: solo cambia un desplazamiento de unos píxeles, no los datos
     LaunchedEffect(map, route, liteV) {
         val mp = map ?: return@LaunchedEffect
         if (route == null || isLowEndDevice(context)) return@LaunchedEffect
@@ -1003,7 +933,6 @@ fun StopMap(
         }
     }
 
-    // Avisos de tráfico: se piden al abrir el mapa y cada 5 minutos con la app a la vista
     val noticeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(noticeOwner) {
         noticeOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { launch { Notices.refreshBus() }; Notices.refreshTraffic(); noticeNow = System.currentTimeMillis(); delay(60_000) } }
@@ -1012,9 +941,7 @@ fun StopMap(
         val now = System.currentTimeMillis()
         val list = Notices.traffic.filter { it.kind == NoticeKind.Closed && it.lat != null && it.stage(now) == 0 }
         if (list.isEmpty()) { if (cuts.isNotEmpty()) cuts = emptyMap(); return@LaunchedEffect }
-        delay(350)   // con el mapa quieto
-        // Solo se busca el nombre de las calles cercanas a la cámara (las que el mapa ya ha cargado),
-        // con una sola consulta; el resto del trabajo va fuera del hilo principal para no frenar la app
+        delay(350)
         val cam = map?.cameraPosition; val at = cam?.target
         val want = if (at == null || cam.zoom < 13.0) emptyList() else list.filter { n ->
             StreetCuts.needsName(n.id) && StreetCuts.key(n.place) != null &&
@@ -1043,7 +970,6 @@ fun StopMap(
     LaunchedEffect(map, Notices.city.list, Notices.roads.list, noticeNow) {
         map?.style?.getSourceAs<GeoJsonSource>(NOTICES_SOURCE)?.setGeoJson(noticeCollection())
     }
-    // El aviso abierto, si es una calle cortada: su tramo se dibuja desde el centro hacia los lados
     val cutPicked = cutOn?.let { id -> cuts[id]?.let { id to it } }
     LaunchedEffect(map, styleTick, cutPicked) {
         val src = { map?.style?.getSourceAs<GeoJsonSource>(CUTS_SOURCE) }
@@ -1060,7 +986,6 @@ fun StopMap(
         }
     }
 
-    // Marca de tu ubicación
     LaunchedEffect(map, userLoc) {
         val to = userLoc; val from = shownUser
         val src = { map?.style?.getSourceAs<GeoJsonSource>(USER_SOURCE) }
@@ -1077,8 +1002,6 @@ fun StopMap(
         }
     }
 
-    // Brújula: la flecha de tu ubicación apunta hacia donde miras (el mapa no gira).
-    // Solo escucha el sensor con la app en primer plano y redibuja si el giro pasa de 4°.
     @Suppress("DEPRECATION")
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -1118,13 +1041,11 @@ fun StopMap(
         }
     }
 
-    // Cada pulsación de "Mi ubicación" lanza el vuelo, aunque la posición no haya cambiado.
     LaunchedEffect(map, locateTick) {
         val m = map ?: return@LaunchedEffect
         val u = userLoc ?: return@LaunchedEffect
         if (locateTick != lastHandledLocateTick) {
             lastHandledLocateTick = locateTick
-            // Con la parada abierta, "Mi ubicación" centra en el hueco de mapa que queda libre encima de la barra
             val pad = (sheetProgress.value.coerceIn(0f, 1f) * sheetRisePx.floatValue).toDouble()
             val me = LatLng(u.first, u.second)
             val z = locateZoomOverride ?: LOCATE_ZOOM
@@ -1134,7 +1055,6 @@ fun StopMap(
             locateZoomOverride = null
             if (!still) {
                 delay((dur * 0.95).toLong())
-                // dos ondas que salen de ti y la flecha da un saltito
                 val at = Point.fromLngLat(me.longitude, me.latitude)
                 val pulseSrc = { m.style?.getSourceAs<GeoJsonSource>(PULSE_SOURCE) }
                 val t0 = System.nanoTime()
@@ -1163,7 +1083,6 @@ fun StopMap(
             }
         }
     }
-    // Al bajar la barra se quita ese margen sin mover lo que ves, para que todo vuelva a centrarse en la pantalla
     LaunchedEffect(map) {
         val m = map ?: return@LaunchedEffect
         snapshotFlow { sheetProgress.value <= 0.001f }.collect { closed ->
@@ -1177,8 +1096,6 @@ fun StopMap(
         }
     }
 
-    // Bocadillos: con mucho zoom, las paradas que tienes cerca del centro (≤ 120 dp, máx. 3) muestran sus próximos buses.
-    // Siguen visibles mientras no te alejes bastante (240 dp) y los tiempos de las paradas cercanas se precargan.
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val busCache = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Long, BusResult>>() }
     val inFlight = remember { HashSet<Int>() }
@@ -1209,27 +1126,22 @@ fun StopMap(
             return q.x >= 0 && q.x <= dm0.widthPixels && q.y >= 90 * density + headPx && q.y <= dm0.heightPixels - 130 * density
         }
         val kept = bubbleStops.filter { zoom >= BUBBLE_ZOOM && dp(it) <= 240.0 && onScreen(it) }
-        setStops(kept)                      // se quitan al instante solo si te alejas bastante
-        // Sin esperar a que pares: se recalcula en cada fotograma mientras mueves el dedo.
-        // Solo se miran las paradas de alrededor del centro (filtro rápido por coordenadas) para que vaya fluido.
+        setStops(kept)
         val dLat = 0.004; val dLon = 0.0055
         val around = currentStops.filter { kotlin.math.abs(it.lat - c.latitude) < dLat && kotlin.math.abs(it.lon - c.longitude) < dLon }
         val near = if (zoom >= BUBBLE_ZOOM) around.filter { dp(it) <= 120.0 } else emptyList()
-        // Si en pantalla se ven pocas paradas (1-2), también cuentan aunque estén en un borde: seguro que quieres verlas
         val dm = context.resources.displayMetrics
         val seen = if (zoom >= BUBBLE_ZOOM) around.filter {
             val q = mp.projection.toScreenLocation(LatLng(it.lat, it.lon))
             q.x >= 16 * density && q.x <= dm.widthPixels - 16 * density && q.y >= 130 * density + headPx && q.y <= dm.heightPixels - 230 * density
         } else emptyList()
         val wanted = if (seen.size in 1..2) seen else near
-        // Solo un bocadillo: el de la parada más cercana al centro. Se mantiene el actual salvo que otra quede bastante más centrada.
         val cand = (wanted + kept).distinctBy { it.id }
         val cur = kept.firstOrNull()
         val best = cand.minByOrNull { dp(it) }
         val pick = if (cur != null && best != null && dp(best) > dp(cur) - 14.0) cur else best
         setStops(listOfNotNull(pick))
     }
-    // Precarga continua: paradas a ≤ 800 m del centro (máx. 40, 8 consultas a la vez), de la más cercana a la más lejana, independiente de los movimientos de cámara
     LaunchedEffect(map, route) {
         while (true) {
             val mp = map
@@ -1247,8 +1159,6 @@ fun StopMap(
 
     Box(
         Modifier.fillMaxSize().onGloballyPositioned { mapOrigin = it.positionInRoot() }.pointerInput(map) {
-            // Arrastre que empieza encima de un bocadillo: lo gestiona este contenedor (que no se mueve ni desaparece),
-            // así el mapa sigue al dedo todo el rato y los bocadillos siguen apareciendo mientras deslizas.
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val rootPt = down.position + mapOrigin
@@ -1269,7 +1179,6 @@ fun StopMap(
                 } finally { if (dragged) dragHiddenId = -1 }
             }
         }.pointerInput(map) {
-            // Rueda del ratón (emulador en el PC): zoom hacia el puntero. Se intercepta antes que el resto de la interfaz.
             awaitPointerEventScope {
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -1298,20 +1207,17 @@ fun StopMap(
             onRelease = { (it.parent as? android.view.ViewGroup)?.removeView(it) },
         )
         MapStageLayer(stage, map, dark, { camTick }, stopImage, markImage)
-        // Con la tarjeta de un aviso abierta, los botones del mapa se apartan
         val buttonsFade by androidx.compose.animation.core.animateFloatAsState(if (Notices.card != null) 0f else 1f, tween(180), label = "botones")
         map?.let { m ->
             ZoomButtons(
                 onZoomIn = { m.cancelTransitions(); m.animateCamera(CameraUpdateFactory.zoomIn()) },
                 onZoomOut = { m.cancelTransitions(); m.animateCamera(CameraUpdateFactory.zoomOut()) },
-                // Vista amplia de Vigo (para quien no usa su ubicación y se pierde por el mapa)
                 onReset = { m.cancelTransitions(); m.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(VIGO).zoom(12.4).tilt(0.0).bearing(0.0).build()), 900) },
                 onLocate = onLocate, backdrop = backdrop,
                 notices = Notices.traffic.count { it.activeNow(noticeNow) && it.kind != NoticeKind.Info },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = barZone() + 12.dp).riseWithSheet().graphicsLayer { alpha = buttonsFade },
             )
         }
-        // Por encima de los bocadillos de las paradas (si no, se ven atravesando el panel)
         NoticeCard(
             Modifier.zIndex(10f).align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = barZone() + 12.dp),
             maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp, now = noticeNow,
@@ -1324,7 +1230,6 @@ fun StopMap(
             cutOn = n.id.takeIf { it in cuts }
             map?.let { m -> m.cancelTransitions(); m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(n.lat!!, n.lon!!), 17.0), 900) }
         }
-        // Velo suave para que la hora y la batería se lean sobre el mapa
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(head + 14.dp).background(
             androidx.compose.ui.graphics.Brush.verticalGradient((if (dark) Color(0xFF080D1C) else Color.White).let { listOf(it.copy(alpha = 0.85f), it.copy(alpha = 0.45f), it.copy(alpha = 0f)) })))
         androidx.compose.animation.AnimatedVisibility(
@@ -1345,7 +1250,6 @@ fun StopMap(
             }
         }
         MapPick.drop?.let { d ->
-            // El pin cae desde arriba con un pequeño rebote
             val fall = remember(d) { androidx.compose.animation.core.Animatable(0f) }
             LaunchedEffect(d) { fall.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
             val pinW = 34.dp
@@ -1363,7 +1267,6 @@ fun StopMap(
                 androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.7f, 220f), 0.75f),
             exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 2 },
         ) { (route ?: lastRoute)?.let { RouteLabel(it, backdrop, onClearRoute) } }
-        // Bocadillos: cada uno aparece y desaparece con animación; si dos están pegados se separan para no taparse
         val sizes = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.unit.IntSize>() }
         val retained = remember { androidx.compose.runtime.mutableStateMapOf<Int, Stop>() }
         val activeIds = if (route == null && zoom >= BUBBLE_ZOOM)
@@ -1374,17 +1277,17 @@ fun StopMap(
         LaunchedEffect(activeIds) { bubbleStops.filter { it.id in activeIds }.forEach { retained[it.id] = it } }
         val mp = map
         if (mp != null && retained.isNotEmpty()) {
-            @Suppress("UNUSED_EXPRESSION") camTick   // se recoloca con cada movimiento
+            @Suppress("UNUSED_EXPRESSION") camTick
             val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toPx() }
             val gap = 8 * density
             fun wOf(id: Int) = (sizes[id]?.width?.takeIf { it > 0 } ?: (90 * density).toInt()).toFloat()
             fun hOf(id: Int) = (sizes[id]?.height?.takeIf { it > 0 } ?: (60 * density).toInt()).toFloat()
             class Pos(val st: Stop, val x: Float, val y: Float)
             val pos = retained.values.map { st -> mp.projection.toScreenLocation(LatLng(st.lat, st.lon)).let { Pos(st, it.x, it.y) } }
-                .sortedByDescending { it.y }      // primero las de abajo (más cerca de la cámara)
-            val side = HashMap<Int, Int>()        // 0 = encima de la parada, -1 = a su izquierda (flecha a la derecha), 1 = a su derecha
-            val extra = HashMap<Int, Float>()     // cuánto se sube un bocadillo (con un palito) si aun así no cabe
-            val placed = ArrayList<FloatArray>()  // l, t, r, b
+                .sortedByDescending { it.y }
+            val side = HashMap<Int, Int>()
+            val extra = HashMap<Int, Float>()
+            val placed = ArrayList<FloatArray>()
             val sideGap = 20 * density
             fun upRect(q: Pos, u: Float) = floatArrayOf(q.x - wOf(q.st.id) / 2, q.y - lift - u - hOf(q.st.id), q.x + wOf(q.st.id) / 2, q.y - lift - u)
             fun sideRect(q: Pos, sd: Int): FloatArray {
@@ -1393,11 +1296,8 @@ fun StopMap(
                 else floatArrayOf(q.x + sideGap, q.y - h / 2, q.x + sideGap + w, q.y + h / 2)
             }
             fun overlap(a: FloatArray, b: FloatArray) = a[0] < b[2] + gap && b[0] < a[2] + gap && a[1] < b[3] + gap && b[1] < a[3] + gap
-            // grupos de bocadillos que se tapan: el de más a la izquierda se pone a la izquierda, el de más a la derecha a la derecha
             val grp = IntArray(pos.size) { it }
             fun find(i: Int): Int { var k = i; while (grp[k] != k) k = grp[k]; return k }
-            // Con "memoria": un par que ya está a los lados no vuelve a ponerse encima hasta que haya bastante más espacio
-            // (así no se descoloca de golpe por un pelín de zoom).
             val extraGap = 56 * density
             for (i in pos.indices) for (j in i + 1 until pos.size) {
                 val sticky = pos[i].st.id in sideMemo || pos[j].st.id in sideMemo
@@ -1412,13 +1312,12 @@ fun StopMap(
                 val byX = g.sortedBy { pos[it].x }
                 val l = pos[byX.first()]; val r = pos[byX.last()]
                 val lr = sideRect(l, -1); val rr = sideRect(r, 1)
-                // solo se pone de lado si cabe entera en pantalla; si no, se queda encima (y se sube si hace falta)
                 if (lr[0] >= (if (l.st.id in prevMemo) 2f else 34f) * density) { side[l.st.id] = -1; sideMemo.add(l.st.id) }
                 if (rr[2] <= screenW - (if (r.st.id in prevMemo) 2f else 34f) * density) { side[r.st.id] = 1; sideMemo.add(r.st.id) }
             }
-            val offs = HashMap<Int, androidx.compose.ui.unit.IntOffset>()   // desplazamiento respecto a "encima de la parada"
-            val below = HashSet<Int>()          // bocadillos puestos debajo de la parada para no taparte
-            val belowGap = 17 * density         // por debajo del icono de la parada
+            val offs = HashMap<Int, androidx.compose.ui.unit.IntOffset>()
+            val below = HashSet<Int>()
+            val belowGap = 17 * density
             val userPt = currentUser?.let { u -> mp.projection.toScreenLocation(LatLng(u.first, u.second)) }
             for (q in pos) {
                 val sd = side[q.st.id] ?: continue
@@ -1429,15 +1328,12 @@ fun StopMap(
             for (q in pos) {
                 val id = q.st.id
                 if (id in side) continue
-                // Siempre pegado a la parada (sin "palito"): si encima choca con otro bocadillo, se prueba debajo
                 val up = 0f
                 val ur = upRect(q, up)
                 val clashUp = placed.any { overlap(ur, it) }
                 val m8 = 8 * density
                 val dx = if (ur[0] < m8) m8 - ur[0] else if (ur[2] > screenW - m8) (screenW - m8) - ur[2] else 0f
-                // Si encima taparía tu flecha (estás justo encima de la parada), el bocadillo se pone debajo
                 val near = 18 * density
-                // ...y lo mismo si taparía otra parada cercana, para que se pueda tocar
                 val neighPts = neighborsOf(q.st).map { mp.projection.toScreenLocation(LatLng(it.lat, it.lon)) }
                 val ptsToKeep = listOfNotNull(userPt) + neighPts
                 fun covers(r: FloatArray, pt: android.graphics.PointF) = pt.x > r[0] - near && pt.x < r[2] + near && pt.y > r[1] - near && pt.y < r[3] + near
@@ -1460,8 +1356,6 @@ fun StopMap(
                 val res = busCache[st.id]?.second ?: continue
                 val sd = side[st.id] ?: 0
                 val targetOff = offs[st.id] ?: androidx.compose.ui.unit.IntOffset.Zero
-                // El bocadillo desde el que arrastras sigue vivo (invisible) hasta que sueltas: así el arrastre no se corta
-                // y los demás bocadillos siguen apareciendo mientras mueves el mapa.
                 val visible = st.id in activeIds || st.id == dragHiddenId
                 androidx.compose.runtime.key(st.id) {
                     val mode = sd * 10 + (if (st.id in below) 1 else 0)
@@ -1471,7 +1365,7 @@ fun StopMap(
                         if (mode != lastMode) { lastMode = mode; offAnim.animateTo(targetOff, androidx.compose.animation.core.tween(180)) }
                         else offAnim.snapTo(targetOff)
                     }
-                    val animOff = if (offAnim.isRunning) offAnim.value else targetOff   // sin animación: pegado al instante
+                    val animOff = if (offAnim.isRunning) offAnim.value else targetOff
                     LaunchedEffect(visible) {
                         if (!visible) { delay(260); if (st.id !in activeNow && st.id != dragHiddenId) retained.remove(st.id) }
                     }
@@ -1479,19 +1373,16 @@ fun StopMap(
                         Modifier.layout { measurable, constraints ->
                             val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
                             layout(constraints.maxWidth, constraints.maxHeight) {
-                                // posición base (encima) + desplazamiento animado → los cambios de colocación son suaves
                                 pl.place((p.x - pl.width / 2f).toInt() + animOff.x, (p.y - pl.height - lift).toInt() + animOff.y)
                             }
                         },
                     ) {
-                        // Al arrastrar desde el bocadillo se desvanece (sigue ahí, invisible, para que el arrastre no se corte)
                         val dragAlpha by androidx.compose.animation.core.animateFloatAsState(if (st.id == dragHiddenId) 0f else 1f, androidx.compose.animation.core.tween(150), label = "dragHide")
                         Box(Modifier.onSizeChanged { if (it.width > 0) sizes[st.id] = it }.onGloballyPositioned { bubbleRects[st.id] = it.boundsInRoot() }.graphicsLayer { alpha = dragAlpha }) {
                             val isBelow = st.id in below
                             val org = androidx.compose.ui.graphics.TransformOrigin(if (sd < 0) 1f else if (sd > 0) 0f else 0.5f, if (sd != 0) 0.5f else if (isBelow) 0f else 1f)
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = visible,
-                                // Fundido cruzado: el nuevo aparece mientras el anterior se desvanece
                                 enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) +
                                     androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing), initialScale = 0.92f, transformOrigin = org),
                                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)) +
@@ -1508,7 +1399,6 @@ fun StopMap(
     }
 }
 
-/** Rótulo de la ruta: número de línea, destino y desde qué parada. Solo la X la cierra. */
 @Composable
 private fun RouteLabel(r: ActiveRoute, backdrop: Backdrop?, onClose: () -> Unit) {
     val shape = RoundedCornerShape(26.dp)
@@ -1536,12 +1426,10 @@ private fun RouteLabel(r: ActiveRoute, backdrop: Backdrop?, onClose: () -> Unit)
     }
 }
 
-/** Las paradas ya han brotado / avisos que ya han caído / ruta ya dibujada: solo se anima una vez. */
 private var bloomed by mutableStateOf(false)
-private var stopsUp by mutableStateOf(false)      // la capa de paradas está encendida
+private var stopsUp by mutableStateOf(false)
 private const val STOPS_ON_ZOOM = 13.2
 private const val STOPS_OFF_ZOOM = 12.9
-/** Onda de paradas: velocidad (px/s) desde el centro, máximo en el aire a la vez y cuánto pasa cada una en el aire. */
 private const val RAIN_SPEED_PX = 2000.0
 private const val RAIN_MAX = 50
 private const val RAIN_AIR = 0.38
@@ -1551,27 +1439,18 @@ private val landed = HashSet<String>()
 private var shownRoute: ActiveRoute? = null
 private const val PAST_ALPHA = 0.4f
 
-/** Espera [ms] o, si antes se mueve el mapa, hasta ese momento (entonces devuelve true). */
 private suspend fun movedWithin(ms: Long, tick: () -> Int): Boolean {
     val start = tick()
     return kotlinx.coroutines.withTimeoutOrNull(ms) { snapshotFlow(tick).first { it != start } } != null
 }
 
-/** Aparecen con un fundido entre dos niveles de zoom. */
 private fun grown(size: Float) = Expression.product(Expression.literal(size), Expression.coalesce(Expression.get("s"), Expression.literal(1f)))
 
-/** Última pulsación de "Mi ubicación" ya animada (sobrevive a cambiar de pestaña o girar la pantalla). */
 private var lastHandledLocateTick = 0
 
-/**
- * Lleva la cámara a [target] con [targetZoom] en una sola animación suave (acercando o alejando).
- * Si la cámara ya está ahí, no hace nada. En viajes de más de 30 km se usa un vuelo con arco
- * para que se vea el trayecto.
- */
 private fun mapViewW(m: MapLibreMap) = m.width
 private fun mapViewH(m: MapLibreMap) = m.height
 
-/** Devuelve cuánto dura el viaje (0 si ya estaba ahí). Con [arc], vuela: se aleja un poco a mitad de camino. */
 private fun flyTo(map: MapLibreMap, target: LatLng, targetZoom: Double, bottomPad: Double = 0.0, arc: Boolean = false): Int {
     val cam = map.cameraPosition
     val start = cam.target ?: return 0
@@ -1581,7 +1460,6 @@ private fun flyTo(map: MapLibreMap, target: LatLng, targetZoom: Double, bottomPa
 
     map.cancelTransitions()
     val duration = (350 + 170 * ln(1 + dist / 500.0) / ln(2.0)).toInt().coerceIn(300, 1400)
-    // El margen inferior hace que el punto quede en el centro de la zona visible (no detrás de la barra)
     val update = CameraUpdateFactory.newCameraPosition(
         CameraPosition.Builder(cam).target(target).zoom(targetZoom).padding(0.0, 0.0, 0.0, bottomPad).build(),
     )
@@ -1593,13 +1471,11 @@ private fun flyTo(map: MapLibreMap, target: LatLng, targetZoom: Double, bottomPa
     return duration
 }
 
-/** Botones de cristal del mapa: acercar y alejar en una píldora y, debajo, "Mi ubicación". */
 @Composable
 private fun ZoomButtons(onZoomIn: () -> Unit, onZoomOut: () -> Unit, onReset: () -> Unit, onLocate: (() -> Unit)?, backdrop: Backdrop?, notices: Int, modifier: Modifier = Modifier) {
     val ink = floatInk()
     val round = androidx.compose.foundation.shape.CircleShape
     Column(modifier.width(52.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-        // Con una parada abierta no queda sitio: se desvanece
         Box(Modifier.fadeWithSheet().bud(0)) { NoticesButton(backdrop, notices) { if (sheetProgress.value < 0.1f) { Notices.picked = null; Notices.card = null; Notices.open = true } } }
         Column(Modifier.bud(1).glass(backdrop, round).clip(round)) {
             GlassButton(ICON_PLUS, ink, 19.dp, "Acercar", onZoomIn)
@@ -1631,7 +1507,6 @@ private fun ZoomButtons(onZoomIn: () -> Unit, onZoomOut: () -> Unit, onReset: ()
     }
 }
 
-/** Al abrir la app los botones brotan de uno en uno, al ritmo de la barra. */
 private fun Modifier.bud(i: Int) = graphicsLayer { val v = part(Motion.bar.value, 0.1f * i, 0.65f + 0.1f * i).let { if (Motion.bar.value >= 1f) Motion.bar.value else it }; scaleX = v; scaleY = v }
 
 @Composable
@@ -1641,12 +1516,10 @@ private fun GlassButton(icon: String, tint: Color, iconSize: androidx.compose.ui
     }
 }
 
-/** Mapa compartido que sobrevive a los cambios de pestaña (se destruye con la actividad). */
 private class MapHolder(val activity: ComponentActivity, focus: Stop?, dark: Boolean) {
     val view: MapView = MapView(
         activity,
         MapLibreMapOptions.createFromAttributes(activity).textureMode(true)
-            // Color que MapLibre pinta mientras carga (por defecto un crema claro: era el "fondo blanco")
             .foregroundLoadColor(AndroidColor.parseColor(if (dark) "#1F1B16" else "#F8F4F0")),
     ).also { it.setBackgroundColor(AndroidColor.parseColor(if (dark) "#1F1B16" else "#F8F4F0")) }
     var map: MapLibreMap? = null
@@ -1661,7 +1534,6 @@ private class MapHolder(val activity: ComponentActivity, focus: Stop?, dark: Boo
     fun saveCamera() { map?.let { camera = it.cameraPosition; lastCamera = it.cameraPosition } }
 
     init {
-        // Rueda del ratón (emulador en el PC): acerca o aleja hacia el puntero.
         view.setOnGenericMotionListener { _, ev ->
             val mp = map
             if (mp != null && ev.action == android.view.MotionEvent.ACTION_SCROLL && ev.isFromSource(android.view.InputDevice.SOURCE_CLASS_POINTER)) {
@@ -1695,9 +1567,9 @@ private class MapHolder(val activity: ComponentActivity, focus: Stop?, dark: Boo
             m.uiSettings.apply {
                 isLogoEnabled = false
                 isCompassEnabled = false
-                isRotateGesturesEnabled = false   // siempre con el norte arriba
+                isRotateGesturesEnabled = false
                 isTiltGesturesEnabled = false
-                isAttributionEnabled = false   // los créditos están en Ajustes > Datos
+                isAttributionEnabled = false
             }
             val saved = lastCamera
             m.cameraPosition = saved ?: CameraPosition.Builder()
@@ -1715,7 +1587,6 @@ private class MapHolder(val activity: ComponentActivity, focus: Stop?, dark: Boo
 
     companion object {
         private var current: MapHolder? = null
-        /** Última cámara conocida: si la actividad se recrea (girar pantalla) se conserva. */
         var lastCamera: CameraPosition? = null
 
         fun forActivity(activity: ComponentActivity, @Suppress("UNUSED_PARAMETER") ctx: android.content.Context, focus: Stop?, dark: Boolean): MapHolder {
@@ -1728,18 +1599,14 @@ private class MapHolder(val activity: ComponentActivity, focus: Stop?, dark: Boo
     }
 }
 
-
-/** Icono de parada: insignia redonda con borde blanco y un autobús dentro (se ve igual en claro y en oscuro). */
 private fun busIcon(sizePx: Float, colorHex: String): android.graphics.Bitmap {
     val s = sizePx.toInt().coerceAtLeast(24)
     val bmp = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
     val f = s / 100f
     val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    // sombra suave + borde blanco + fondo de color
     p.color = AndroidColor.argb(70, 0, 0, 0); c.drawCircle(50 * f, 53 * f, 46 * f, p)
     p.color = AndroidColor.parseColor(colorHex); c.drawCircle(50 * f, 50 * f, 44 * f, p)
-    // autobús: carrocería, parabrisas, faros y ruedas
     p.color = AndroidColor.WHITE
     c.drawRoundRect(android.graphics.RectF(28 * f, 27 * f, 72 * f, 69 * f), 7 * f, 7 * f, p)
     p.color = AndroidColor.parseColor(colorHex)
@@ -1751,7 +1618,6 @@ private fun busIcon(sizePx: Float, colorHex: String): android.graphics.Bitmap {
     return bmp
 }
 
-
 fun niceHeadsign(h: String): String {
     val small = setOf("por", "de", "da", "do", "a", "e", "y", "-")
     val words = h.lowercase().split(' ').filter { it.isNotEmpty() }
@@ -1760,12 +1626,8 @@ fun niceHeadsign(h: String): String {
     }.joinToString(" ")
 }
 
-
-
-/** Bocadillo compacto con los próximos buses de una parada, con una puntita que señala la parada. */
 @Composable
 private fun StopBubble(res: BusResult, side: Int = 0, stemPx: Float = 0f, below: Boolean = false, pointerDx: Float = 0f, name: String = "", onDrag: (Float, Float) -> Unit = { _, _ -> }, onDragEnd: () -> Unit = {}, onClick: () -> Unit) {
-    // Diseño B: píldora azul marino de una línea (sin blanco, que en modo oscuro deslumbraba)
     val bg = androidx.compose.ui.graphics.Color(0xFF24324F)
     val ink = androidx.compose.ui.graphics.Color(0xFFF2F5FB)
     val accent = androidx.compose.ui.graphics.Color(0xFF2F6FE0)
@@ -1805,7 +1667,7 @@ private fun StopBubble(res: BusResult, side: Int = 0, stemPx: Float = 0f, below:
             }
         }
     } }
-    val tri: @Composable (Int) -> Unit = { dir ->   // 0 = hacia abajo, -1 = hacia la izquierda, 1 = hacia la derecha
+    val tri: @Composable (Int) -> Unit = { dir ->
         val vert = dir == 0 || dir == 2
         Canvas(Modifier.size(width = if (vert) 10.dp else 5.dp, height = if (vert) 5.dp else 10.dp)) {
             val path = androidx.compose.ui.graphics.Path().apply {
@@ -1821,9 +1683,9 @@ private fun StopBubble(res: BusResult, side: Int = 0, stemPx: Float = 0f, below:
         }
     }
     when {
-        side < 0 -> Row(verticalAlignment = Alignment.CenterVertically) { card(); tri(1) }      // bocadillo a la izquierda, flecha a la derecha
-        side > 0 -> Row(verticalAlignment = Alignment.CenterVertically) { tri(-1); card() }     // bocadillo a la derecha, flecha a la izquierda
-        below -> Column(horizontalAlignment = Alignment.CenterHorizontally) {                    // bocadillo debajo, puntita hacia arriba
+        side < 0 -> Row(verticalAlignment = Alignment.CenterVertically) { card(); tri(1) }
+        side > 0 -> Row(verticalAlignment = Alignment.CenterVertically) { tri(-1); card() }
+        below -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(pointerDx.toInt(), 0) }) { tri(2) }
             card()
         }

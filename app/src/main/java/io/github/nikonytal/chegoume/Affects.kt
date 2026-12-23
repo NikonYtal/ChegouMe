@@ -5,22 +5,13 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 
-/** Lo que le pasa a un bus por culpa de un aviso: [title] en pocas palabras y [text] explicado. */
 data class BusAlert(val title: String, val text: String, val source: String)
 
-/** Parada que Vitrasa ha anulado; [line] si solo lo está para una línea. */
 data class DeadStop(val id: Int, val line: String?)
 
-/** Cruza los avisos con los recorridos. Ante la duda, no avisa: un aviso falso es peor que ninguno. */
 object Affects {
     private const val BUS_M_PER_MIN = 350
 
-    // ---------------------------------------------------------------- Cortes y accidentes con posición
-
-    /**
-     * Avisos con posición que tocan el recorrido [p]. [stopDist]: metros de recorrido hasta la parada que se mira; [minutes]: lo que le falta al bus.
-     * Estar cerca no basta (puede ser la calle de al lado o un puente): en ciudad debe coincidir el nombre de la calle y en carretera, el sentido.
-     */
     fun onRoute(p: RoutePattern, stopDist: Int, minutes: Int, notices: List<Notice>, names: Map<Int, String>, now: Long): List<BusAlert> {
         val out = ArrayList<BusAlert>()
         for (n in notices) {
@@ -37,7 +28,7 @@ object Affects {
                 if (street.isEmpty() || p.stops.none { abs(it.second - hit.along) < 400 && words(names[it.first] ?: "").containsAll(street) }) continue
             }
             val ahead = hit.along - stopDist
-            if (ahead < -(minutes * BUS_M_PER_MIN + 300)) continue      // el bus ya lo ha pasado
+            if (ahead < -(minutes * BUS_M_PER_MIN + 300)) continue
             val where = p.stops.minByOrNull { abs(it.second - hit.along) }?.let { names[it.first] }
             val cut = n.kind == NoticeKind.Closed
             val what = (if (n.place.isEmpty()) n.title else "${n.title}: ${n.place}") + (if (where == null) "" else ", cerca de la parada $where")
@@ -77,13 +68,10 @@ object Affects {
         "de", "da", "do", "das", "dos", "del", "la", "las", "los", "el", "y", "e", "a", "o", "por", "en", "entre")
     private fun words(s: String): Set<String> = normalize(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() && it !in COMMON }
         .map { if (it == "colegio") "colexio" else it }.toSet()
-    /** "Avda. Alcalde Gregorio Espino 52, por Morcego": la calle cortada es Morcego. */
     internal fun streetWords(place: String): Set<String> {
         val s = if (", por " in place) place.substringAfter(", por ") else place.substringBefore(",")
         return words(s.replace(Regex("\\([^)]*\\)"), " ")).filter { w -> w.none { it.isDigit() } }.toSet()
     }
-
-    // ---------------------------------------------------------------- Desvíos que anuncia Vitrasa
 
     private val LINE = Regex("\\bL-?(\\d{1,2}[A-D]?|C\\d[di]?|[AHNU]\\d?)(?![\\wº°])")
     private val LINES = Regex("[Ll][ií]neas?\\s+((?:(?:L-?)?(?:\\d{1,2}[A-D]?|C\\d[di]?|[AHNU]\\d?)(?![\\wº°])(?:\\s*,\\s*|\\s+y\\s+)?)+)")
@@ -96,7 +84,6 @@ object Affects {
     private val SKIP = Regex("(?i)sin desv[ií]o|recupera|si cortan|excepto l|no circulan")
     private val CHANGE = Regex("(?i)desv[ií]|desde |continuar|comenzar|circular|corte de tr|realizar")
 
-    /** Frases del aviso [n] que hablan de la línea [line] hacia [heads]; [others] son los demás destinos de la línea. */
     fun detour(n: Notice, line: String, heads: String, others: List<String>): String? {
         if (n.kind != NoticeKind.Bus || !Regex("(?i)desv[ií]o|corte (de )?tr[aá]fico").containsMatchIn(n.title + " " + n.detail)) return null
         val me = line.trim().uppercase()
@@ -128,10 +115,9 @@ object Affects {
     private fun sameWay(way: String, heads: String, others: List<String>): Boolean {
         val w = words(way).filter { it.length >= 4 && it !in VAGUE }.toSet()
         if (w.isEmpty() || words(heads).any { it in w }) return true
-        return others.none { h -> words(h).any { it in w } }      // ningún destino de la línea se llama así: no se puede saber
+        return others.none { h -> words(h).any { it in w } }
     }
 
-    /** Todo lo que afecta a [bus], anunciado en [stop]. */
     fun of(context: android.content.Context, stop: Stop, bus: Bus, names: Map<Int, String>, now: Long): List<BusAlert> {
         val route = findRoute(context, stop, bus)
         val heads = loadRoutes(context).filter { it.line.equals(bus.line.trim(), true) }.map { it.headsign }.distinct()
@@ -141,8 +127,6 @@ object Affects {
         val byPlace = route?.let { onRoute(it.pattern, it.distAtStop, bus.minutes, Notices.traffic, names, now) }.orEmpty()
         return byPlace + bySign
     }
-
-    // ---------------------------------------------------------------- Paradas anuladas
 
     fun deadStops(n: Notice, names: Map<Int, String>): List<DeadStop> {
         if (n.kind != NoticeKind.Bus) return emptyList()
@@ -171,7 +155,6 @@ object Affects {
 
     fun deadStops(names: Map<Int, String>) = Notices.bus.list.orEmpty().flatMap { deadStops(it, names) }
 
-    /** Recorridos sin las paradas anuladas, para no mandar a nadie a una donde el bus no para. */
     fun openRoutes(context: android.content.Context, stops: List<Stop>): List<RoutePattern> {
         val dead = deadStops(stops.associate { it.id to it.name })
         val all = loadRoutes(context)

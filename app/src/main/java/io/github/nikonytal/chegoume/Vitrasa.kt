@@ -14,11 +14,6 @@ import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Tiempos de paso de Vitrasa, consultados directamente desde el móvil (sin servidor intermedio).
- * La página de estimaciones es HTML (ASP.NET WebForms), sin API documentada: si cambia, hay que
- * actualizar este parser. Si Vitrasa no responde, se usa el horario programado (GTFS del Concello).
- */
 private const val VITRASA_URL = "http://infobus.vitrasa.es:8002/Default.aspx?parada=%d"
 private const val CACHE_MS = 10_000L
 private const val LIVE_TIMEOUT_MS = 3_000L
@@ -30,13 +25,11 @@ private val SMALL_WORDS = setOf("por", "con", "ao", "aos", "para", "ata", "da", 
 private class Cached(val at: Long, val result: BusResult)
 private val cache = ConcurrentHashMap<Int, Cached>()
 
-/** "RÚA DA PEDRA SEIXA" -> "Rúa da Pedra Seixa" */
 fun niceName(text: String): String =
     text.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         .mapIndexed { i, w -> if (i > 0 && w in SMALL_WORDS) w else w.replaceFirstChar { it.uppercase() } }
         .joinToString(" ")
 
-/** Vacía si Vitrasa responde pero esa parada no tiene ahora ningún bus (página sin tabla); null si la página no es la suya. */
 internal fun parseVitrasa(page: String): List<Bus>? {
     val clean = page.replace(Regex("(?s)<style.*?</style>|<script.*?</script>"), "")
     val tokens = clean.replace(Regex("<[^>]+>"), "|").split("|")
@@ -49,7 +42,6 @@ internal fun parseVitrasa(page: String): List<Bus>? {
     var i = 0
     while (i + 2 < rows.size) {
         val (line, route, minutes) = Triple(rows[i], rows[i + 1], rows[i + 2])
-        // Tras los buses Vitrasa añade los números de página ("1", "2"...): no son una fila.
         if (minutes.toIntOrNull() == null || route.toIntOrNull() != null) break
         buses += Bus(line, niceName(route), minutes.toInt())
         i += 3
@@ -81,7 +73,6 @@ private fun download(stop: Int, post: Map<String, String>? = null): String {
     }
 }
 
-/** Vitrasa reparte los buses en páginas: se leen todas y se unen. */
 private fun fetchVitrasa(stop: Int): List<Bus>? {
     val first = download(stop)
     val buses = (parseVitrasa(first) ?: return null).toMutableList()
@@ -98,13 +89,11 @@ private fun fetchVitrasa(stop: Int): List<Bus>? {
         try {
             parseVitrasa(download(stop, form))?.let { buses += it }
         } catch (e: Exception) {
-            break // si falla una página, se devuelven las que ya hay
+            break
         }
     }
     return buses.sortedBy { it.minutes }.take(MAX_BUSES)
 }
-
-// ---------------------------------------------------------------- horario programado (GTFS)
 
 private var schedule: JSONObject? = null
 
@@ -119,11 +108,6 @@ private fun schedule(context: Context): JSONObject? {
     }
 }
 
-/**
- * Próximas salidas según el horario programado (no es tiempo real).
- * horarios.json, compacto: "routes" = [línea, destino] y, por parada, ternas seguidas
- * (segundos desde la salida anterior, nº de "routes", servicio), en orden de hora.
- */
 internal fun theoreticalBuses(context: Context, stop: Int): List<Bus> {
     val sched = schedule(context) ?: return emptyList()
     val times = sched.getJSONObject("stops").optJSONArray(stop.toString()) ?: return emptyList()
@@ -134,7 +118,7 @@ internal fun theoreticalBuses(context: Context, stop: Int): List<Bus> {
     val out = mutableListOf<Bus>()
     for (dayOffset in 0..1) {
         val day = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, dayOffset) }
-        val weekday = (day.get(Calendar.DAY_OF_WEEK) + 5) % 7  // lunes = 0
+        val weekday = (day.get(Calendar.DAY_OF_WEEK) + 5) % 7
         val activeArr = weekdays.optJSONArray(weekday.toString()) ?: continue
         val active = (0 until activeArr.length()).map { activeArr.getInt(it) }.toHashSet()
         var sec = 0
@@ -151,19 +135,15 @@ internal fun theoreticalBuses(context: Context, stop: Int): List<Bus> {
     return out.sortedBy { it.minutes }.take(MAX_BUSES)
 }
 
-// Si Vitrasa falló hace poco, las demás paradas muestran el horario al instante y una sonda en segundo plano
-// comprueba cada 5 s si el servicio ha vuelto.
 @Volatile private var liveDown = false
     set(v) { field = v; if (v) liveTimes.value = false }
 
-/** De dónde salen los minutos ahora: true, tiempo real; false, horario guardado; null, aún no se sabe. */
 val liveTimes = androidx.compose.runtime.mutableStateOf<Boolean?>(null)
-@Volatile private var lastGood = 8820   // última parada con buses en tiempo real (de entrada, una céntrica)
+@Volatile private var lastGood = 8820
 @Volatile private var lastOk = 0L
 
 private fun gotLive(stopId: Int) { lastOk = System.currentTimeMillis(); lastGood = stopId; liveTimes.value = true }
 
-/** Comprueba si hay tiempo real cuando no se sabe, está caído o hace 45 s que nadie pregunta. */
 fun recheckLive() { if (liveTimes.value != true || System.currentTimeMillis() - lastOk > 45_000) probeLive(lastGood) }
 
 @Volatile private var probing = false
@@ -178,7 +158,7 @@ private fun probeLive(stopId: Int) {
         try {
             val r = fetchVitrasa(stopId)
             if (r != null) {
-                liveDown = false   // responde; una parada sin buses no significa que esté caído
+                liveDown = false
                 if (r.isNotEmpty()) { gotLive(stopId); cache[stopId] = Cached(System.currentTimeMillis(), BusResult(r, theoretical = false)) }
                 else if (stopId == lastGood) liveTimes.value = false
             } else liveDown = true
@@ -186,8 +166,6 @@ private fun probeLive(stopId: Int) {
     }
 }
 
-/** Tiempos de una parada: Vitrasa en tiempo real; si falla (o ya sabíamos que está caído), el horario programado. */
-/** Próximos buses de la parada, sin las líneas de empresa (Stellantis), que el público no puede usar. */
 suspend fun fetchBuses(context: Context, stopId: Int): BusResult {
     val r = fetchBusesAll(context, stopId)
     return BusResult(r.buses.filter { !isStaffLine(it.line) }.sortedBy { it.minutes }, r.theoretical)
@@ -200,12 +178,11 @@ private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = wi
     if (liveDown) {
         probeLive(stopId)
     } else {
-        // Si Vitrasa no responde en 3 s, se muestra ya el horario programado (la petición se corta sola por sus timeouts).
         live = try {
             val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { fetchVitrasa(stopId) }
             kotlinx.coroutines.withTimeoutOrNull(LIVE_TIMEOUT_MS) { job.await() }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e   // se cerró la pantalla: no es un fallo de Vitrasa
+            throw e
         } catch (e: Exception) {
             android.util.Log.w("VigoBus", "Vitrasa falló para la parada $stopId", e)
             null
@@ -214,7 +191,6 @@ private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = wi
         else if (live.isNotEmpty()) gotLive(stopId)
     }
     if (live != null && live.isEmpty()) {
-        // Sin buses en tiempo real en esta parada: solo aquí se enseña el horario (y si tampoco hay, nada)
         val planned = theoreticalBuses(context.applicationContext, stopId)
         BusResult(planned, theoretical = planned.isNotEmpty()).also { cache[stopId] = Cached(now, it) }
     } else if (live != null) {
@@ -226,10 +202,6 @@ private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = wi
     }
 }
 
-/**
- * Para situar buses: solo la primera página de la parada (los que llegan antes), que basta si alcanza los [upTo] minutos.
- * Devuelve null si Vitrasa no responde.
- */
 suspend fun fetchSoonest(context: Context, stopId: Int, upTo: Int): List<Bus>? = withContext(Dispatchers.IO) {
     if (liveDown) return@withContext null
     cache[stopId]?.let { if (System.currentTimeMillis() - it.at < CACHE_MS) return@withContext it.result.buses }
