@@ -4,7 +4,10 @@ App Android gratuita para moverse en bus por Vigo: cuánto le falta al bus, por 
 
 > Aplicación independiente. **No es oficial ni está vinculada a Vitrasa ni al Concello de Vigo.**
 
-![Capturas de ChegouMe](docs/presentacion.png)
+<p align="center">
+  <a href="docs/presentacion.png"><img src="docs/presentacion.png" width="73%" alt="Capturas de ChegouMe"></a>
+  <a href="docs/video.mp4"><img src="docs/video.webp" width="25.6%" alt="Vídeo de ChegouMe"></a>
+</p>
 
 ## Qué hace
 
