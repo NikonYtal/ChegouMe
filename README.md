@@ -6,7 +6,7 @@ App Android gratuita para moverse en bus por Vigo: cuánto le falta al bus, por 
 
 <p align="center">
   <a href="docs/presentacion.png"><img src="docs/presentacion.png" width="73%" alt="Capturas de ChegouMe"></a>
-  <a href="docs/video.mp4"><img src="docs/video.webp" width="25.6%" alt="Vídeo de ChegouMe"></a>
+  <a href="https://github.com/NikonYtal/ChegouMe/raw/main/docs/video.webp"><img src="docs/video.webp" width="25.6%" alt="Vídeo de ChegouMe"></a>
 </p>
 
 ## Qué hace
