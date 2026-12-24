@@ -1658,7 +1658,7 @@ private fun StopBubble(res: BusResult, side: Int = 0, stemPx: Float = 0f, below:
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                (if (resNow.theoretical) "~" else "") + (if (b.minutes < 1) "ya" else "${b.minutes}'"),
+                                (if (resNow.theoretical) "~" else "") + (if (b.minutes < 1 && !resNow.theoretical) "ya" else "${b.minutes}'"),
                                 fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                             )
                         }

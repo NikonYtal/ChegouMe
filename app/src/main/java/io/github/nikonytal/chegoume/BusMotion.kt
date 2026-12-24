@@ -14,6 +14,7 @@ private const val MIN_DWELL_S = 3.0
 private const val LEAVE_M = 200.0
 private const val FADE_M = 110.0
 private const val FIX_LIFE_S = 75.0
+private const val NEW_BUS_MIN = 8
 
 fun firstGuess(m: Int) = if (m == 0) 12.0 else m * 60.0 - 18
 
@@ -29,6 +30,7 @@ class MovingBus(var d: Double, var v: Double, announced: Int, now: Double) {
     var fix: BusFix? = null
     var departAt: Double? = null
     var visible = true
+    var missed = false
     private var since = now
     private var rem0 = firstGuess(announced)
     private var phaseSince = now
@@ -104,12 +106,21 @@ class BusFleet(val stopAt: Double, private val end: Double, var cruise: Double) 
         val active = buses.filter { it.listed }
         val pred = active.map { if (it.phase == MovingBus.Phase.Driving) it.announced.toDouble() else 0.0 }
         val gone = (0..active.size).minByOrNull { k ->
-            pred.take(k).sumOf { it + 0.3 } + (k until active.size).sumOf { i -> minutes.getOrNull(i - k)?.let { abs(pred[i] - it) } ?: (pred[i] + 0.3) }
+            pred.take(k).sumOf { it + 0.3 } + (k until active.size).sumOf { i -> minutes.getOrNull(i - k)?.let { abs(pred[i] - it) } ?: (pred[i] + 0.3) } +
+                minutes.drop(active.size - k).sumOf { (NEW_BUS_MIN - it).coerceAtLeast(0).toDouble() }
         } ?: 0
         for ((i, b) in active.withIndex()) {
             val m = if (i < gone) null else minutes.getOrNull(i - gone)
-            b.listed = m != null
+            val late = m == null && b.phase == MovingBus.Phase.Driving && !b.missed
+            b.missed = late
+            b.listed = m != null || late
             when {
+                late -> {}
+                m != null && m >= 2 && b.phase != MovingBus.Phase.Leaving && m - pred[i] >= 2 && pred[i] <= 1 -> {
+                    val again = MovingBus(0.0, 0.0, m, now)
+                    again.place(now, stopAt, cruise); again.visible = !hidden
+                    buses[buses.indexOf(b)] = again
+                }
                 b.phase != MovingBus.Phase.Driving -> {}
                 m == null -> if (pred[i] <= 2) b.enter(MovingBus.Phase.Arriving, now) else buses.remove(b)
                 m == 0 -> b.enter(MovingBus.Phase.Arriving, now)

@@ -170,7 +170,7 @@ fun RoutePlanner(
         val walkM = (distanceMeters(from.first, from.second, dLat, dLon) * 1.3).toInt()
         val walk = walkM to ceil(walkM / 75.0).toInt().coerceAtLeast(1)
         ps.message = null; ps.loading = true; ps.result = null
-        val plan = try { planTrips(ctx, stops, destStop, from) } catch (e: Exception) { null }
+        val plan = if (shortWalk(walk.second)) null else try { planTrips(ctx, stops, destStop, from) } catch (e: Exception) { null }
         val opts = plan?.options ?: emptyList()
         val bestBus = opts.minOfOrNull { it.totalMin + endMin }
         ps.travelWalk = preferWalk(bestBus, walk.second)

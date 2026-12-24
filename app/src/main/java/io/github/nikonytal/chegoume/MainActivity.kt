@@ -1,5 +1,6 @@
 package io.github.nikonytal.chegoume
 
+import androidx.lifecycle.repeatOnLifecycle
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -524,6 +525,8 @@ fun StopDetail(
     var theoretical by remember(stop.id) { mutableStateOf(false) }
     var error by remember(stop.id) { mutableStateOf<String?>(null) }
     var updatedAt by remember(stop.id) { mutableStateOf<String?>(null) }
+    var stale by remember(stop.id) { mutableStateOf(false) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var loading by remember(stop.id) { mutableStateOf(false) }
     var refreshTick by remember(stop.id) { mutableStateOf(0) }
     var trips by remember(stop.id) { mutableStateOf<List<TripOption>?>(null) }
@@ -535,23 +538,26 @@ fun StopDetail(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     LaunchedEffect(stop.id, refreshTick) {
-        while (true) {
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) {
             loading = true
             var ok = true
             try {
                 val res = fetchBuses(appContext, stop.id)
                 buses = res.buses
                 theoretical = res.theoretical
+                stale = res.stale
                 error = null
-                updatedAt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+                updatedAt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(res.at))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 ok = false
                 android.util.Log.w("VigoBus", "Fallo al consultar la parada ${stop.id}", e)
                 error = "Sin conexión. Reintentando…"
             }
             loading = false
-            delay(if (ok && !theoretical) 15_000 else 5_000)
-        }
+            delay(if (ok && !theoretical && !stale) 15_000 else 5_000)
+        } }
     }
 
     val stopNames = remember(allStops) { allStops.associate { it.id to it.name } }
@@ -570,6 +576,7 @@ fun StopDetail(
         error != null -> "Sin conexión"
         buses == null -> "Cargando…"
         theoretical -> "Horario programado"
+        stale -> "Último dato" + (updatedAt?.let { " · $it" } ?: "")
         else -> "En directo" + (updatedAt?.let { " · $it" } ?: "")
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -590,8 +597,9 @@ fun StopDetail(
                     val walkM = (distanceMeters(from.first, from.second, stop.lat, stop.lon) * 1.3).toInt()
                     walkInfo = walkM to kotlin.math.ceil(walkM / 75.0).toInt().coerceAtLeast(1)
                     walkOrigin = from
+                    val near = shortWalk(walkInfo?.second)
                     scope.launch {
-                        val plan = try { planTrips(appContext, allStops, stop, from) } catch (e: Exception) { null }
+                        val plan = if (near) null else try { planTrips(appContext, allStops, stop, from) } catch (e: Exception) { null }
                         val opts = plan?.options ?: emptyList()
                         trips = opts
                         directTrips = plan?.direct ?: emptyList()
@@ -768,9 +776,10 @@ fun TripResults(
   Column {
             val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
             val bestBus = opts.minOfOrNull { it.totalMin + extraMin }
+            val onlyWalk = shortWalk(walk?.second)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(start = 4.dp), color = floatInk(), fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
-                Row(
+                if (!onlyWalk) Row(
                     Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -778,17 +787,17 @@ fun TripResults(
                     TravelModeButton(walk = true, minutes = walk?.second, selected = travelWalk) { onMode(true) }
                 }
             }
-            if (travelWalk && walk != null) {
+            if ((travelWalk || onlyWalk) && walk != null) {
                 val arrive = fmt.format(java.util.Date(System.currentTimeMillis() + walk.second * 60_000L))
                 val faster = bestBus == null || walk.second <= bestBus
                 Card(onClick = onWalk, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = RoundedCornerShape(24.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Column(Modifier.padding(16.dp)) {
-                        if (faster) Text(
+                        if (faster && !onlyWalk) Text(
                             "Lo más rápido",
                             color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 12.sp,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 6.dp, vertical = 1.dp),
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (faster) 6.dp else 0.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (faster && !onlyWalk) 6.dp else 0.dp)) {
                             WalkIcon(MaterialTheme.colorScheme.onSurface, 22.dp)
                             Spacer(Modifier.width(8.dp))
                             Text("Andando · ${walk.second} min", fontWeight = FontWeight.Medium, fontSize = 16.sp)
@@ -976,7 +985,7 @@ private fun BusRow(stopId: Int, index: Int, bus: Bus, next: Bus?, theoretical: B
         launch { delay(260); go = true }
         v.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
     }
-    val here = bus.minutes < 1
+    val here = bus.minutes < 1 && !theoretical
     val glow = remember(stopId) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(here, go) { if (!here) glow.snapTo(0f) else if (go) { if (calm) glow.snapTo(1f) else glow.animateTo(1f, tween(950, delayMillis = 120, easing = FastOutSlowInEasing)) } }
     val bounds = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }

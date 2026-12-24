@@ -37,6 +37,42 @@ class BusMotionTest {
         assertTrue("$all $stopped $far", all == 8 && stopped in 6..7 && far in 890.0..901.0)
     }
 
+    @Test fun delayedBusIsNotPassed() {
+        for (before in listOf(listOf(1, 15), listOf(0, 15), listOf(1), listOf(0))) {
+            val fleet = BusFleet(2000.0, 2300.0, 250.0 / 60)
+            for (n in 0 until 1200) {
+                val t = n / 30.0
+                if (n % 450 == 0) fleet.update(if (t < 15) before else before.map { if (it <= 1) 3 else 17 }, t)
+                fleet.step(t, 1 / 30.0)
+            }
+            assertTrue("$before", fleet.buses.size == before.size && fleet.buses.all { it.phase == MovingBus.Phase.Driving && it.listed })
+            assertTrue("$before ${fleet.buses[0].announced} ${fleet.buses[0].d}", fleet.buses[0].announced == 3 && fleet.buses[0].d < 1700)
+        }
+    }
+
+    @Test fun oneMissingAnswerIsNotAnArrival() {
+        val fleet = BusFleet(2000.0, 2300.0, 250.0 / 60)
+        fleet.update(listOf(2, 14), 0.0); fleet.update(listOf(14), 15.0)
+        assertTrue(fleet.buses.size == 2 && fleet.buses[0].phase == MovingBus.Phase.Driving)
+        fleet.update(listOf(2, 13), 30.0)
+        assertTrue(fleet.buses.size == 2 && fleet.buses[0].phase == MovingBus.Phase.Driving)
+    }
+
+    @Test fun realArrivalStillLeaves() {
+        val fleet = BusFleet(2000.0, 2300.0, 250.0 / 60)
+        fleet.update(listOf(1, 12), 0.0); fleet.update(listOf(0, 12), 15.0); fleet.update(listOf(12), 30.0)
+        assertTrue(fleet.buses.size == 2 && !fleet.buses[0].listed && fleet.buses[1].announced == 12)
+    }
+
+    @Test fun keptTimes() {
+        val r = BusResult(listOf(Bus("A", "X", 0), Bus("B", "X", 2), Bus("C", "X", 9)), false, at = 1_000_000)
+        assertTrue(agedLive(r, 1_030_000)!!.buses.map { it.minutes } == listOf(0, 2, 9))
+        assertTrue(agedLive(r, 1_130_000)!!.buses.map { it.minutes } == listOf(1, 7))
+        assertTrue(agedLive(r, 1_200_000) == null)
+    }
+
+    @Test fun walkLimit() = assertTrue(shortWalk(1) && shortWalk(5) && !shortWalk(6) && !shortWalk(null))
+
     @Test fun lastMinute() {
         val fleet = BusFleet(2000.0, 2300.0, 250.0 / 60); val out = StringBuilder(); var top = 0.0
         val (_, stopped, _) = run(fleet, 260) { t ->

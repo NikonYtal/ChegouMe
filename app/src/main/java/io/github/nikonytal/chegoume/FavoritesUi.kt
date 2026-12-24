@@ -138,17 +138,18 @@ private fun FavoriteCard(stop: Stop, rows: Int, modifier: Modifier, onOpen: () -
     val appContext = LocalContext.current.applicationContext
     var failed by remember(stop.id) { mutableStateOf(false) }
     var theoretical by remember(stop.id) { mutableStateOf(false) }
+    var stale by remember(stop.id) { mutableStateOf(false) }
     LaunchedEffect(stop.id) {
         while (true) {
             try {
                 val res = fetchBuses(appContext, stop.id)
-                buses = res.buses; theoretical = res.theoretical; failed = false
+                buses = res.buses; theoretical = res.theoretical; stale = res.stale; failed = false
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 failed = true
             }
-            delay(if (failed) 5_000 else 30_000)
+            delay(if (failed || stale) 5_000 else 30_000)
         }
     }
     val shape = RoundedCornerShape(28.dp)
@@ -194,7 +195,7 @@ private fun Glass(label: String, onClick: () -> Unit, content: @Composable () ->
 
 @Composable
 private fun FavoriteBus(bus: Bus, theoretical: Boolean) {
-    val here = bus.minutes < 1
+    val here = bus.minutes < 1 && !theoretical
     val glow by animateFloatAsState(if (here) 1f else 0f, tween(600, easing = FastOutSlowInEasing), label = "ya")
     val approx = if (theoretical) "~" else ""
     Row(

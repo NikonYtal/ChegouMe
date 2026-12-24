@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 private const val VITRASA_URL = "http://infobus.vitrasa.es:8002/Default.aspx?parada=%d"
 private const val CACHE_MS = 10_000L
 private const val LIVE_TIMEOUT_MS = 3_000L
+private const val LIVE_KEEP_MS = 180_000L
 private const val MAX_BUSES = 10
 private const val MAX_PAGES = 6
 
@@ -24,6 +25,22 @@ private val SMALL_WORDS = setOf("por", "con", "ao", "aos", "para", "ata", "da", 
 
 private class Cached(val at: Long, val result: BusResult)
 private val cache = ConcurrentHashMap<Int, Cached>()
+private val lastLive = ConcurrentHashMap<Int, BusResult>()
+
+internal fun agedLive(r: BusResult, now: Long): BusResult? {
+    val age = now - r.at
+    if (age !in 0..LIVE_KEEP_MS) return null
+    val passed = (age / 60_000).toInt()
+    val buses = r.buses.filter { it.minutes > 0 || passed == 0 }
+        .map { if (it.minutes == 0) it else it.copy(minutes = (it.minutes - passed).coerceAtLeast(1)) }
+    return if (buses.isEmpty()) null else BusResult(buses, theoretical = false, at = r.at, stale = true)
+}
+
+private fun keepLive(stopId: Int, buses: List<Bus>, at: Long): BusResult {
+    val r = BusResult(buses, theoretical = false, at = at)
+    lastLive[stopId] = r; cache[stopId] = Cached(at, r); gotLive(stopId)
+    return r
+}
 
 fun niceName(text: String): String =
     text.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -159,7 +176,7 @@ private fun probeLive(stopId: Int) {
             val r = fetchVitrasa(stopId)
             if (r != null) {
                 liveDown = false
-                if (r.isNotEmpty()) { gotLive(stopId); cache[stopId] = Cached(System.currentTimeMillis(), BusResult(r, theoretical = false)) }
+                if (r.isNotEmpty()) keepLive(stopId, r, now)
                 else if (stopId == lastGood) liveTimes.value = false
             } else liveDown = true
         } catch (e: Exception) { android.util.Log.w("VigoBus", "Vitrasa sigue sin responder", e); liveDown = true } finally { probing = false }
@@ -168,7 +185,7 @@ private fun probeLive(stopId: Int) {
 
 suspend fun fetchBuses(context: Context, stopId: Int): BusResult {
     val r = fetchBusesAll(context, stopId)
-    return BusResult(r.buses.filter { !isStaffLine(it.line) }.sortedBy { it.minutes }, r.theoretical)
+    return r.copy(buses = r.buses.filter { !isStaffLine(it.line) }.sortedBy { it.minutes })
 }
 
 private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = withContext(Dispatchers.IO) {
@@ -179,7 +196,7 @@ private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = wi
         probeLive(stopId)
     } else {
         live = try {
-            val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { fetchVitrasa(stopId) }
+            val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { fetchVitrasa(stopId)?.also { if (it.isNotEmpty()) { liveDown = false; keepLive(stopId, it, now) } } }
             kotlinx.coroutines.withTimeoutOrNull(LIVE_TIMEOUT_MS) { job.await() }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -188,13 +205,15 @@ private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = wi
             null
         }
         if (live == null) { liveDown = true; lastProbe = System.currentTimeMillis() }
-        else if (live.isNotEmpty()) gotLive(stopId)
     }
-    if (live != null && live.isEmpty()) {
+    val kept = if (live.isNullOrEmpty()) lastLive[stopId]?.let { agedLive(it, System.currentTimeMillis()) } else null
+    if (kept != null && (live == null || kept.buses.any { it.minutes > 1 })) {
+        kept
+    } else if (live != null && live.isEmpty()) {
         val planned = theoreticalBuses(context.applicationContext, stopId)
         BusResult(planned, theoretical = planned.isNotEmpty()).also { cache[stopId] = Cached(now, it) }
     } else if (live != null) {
-        BusResult(live, theoretical = false).also { cache[stopId] = Cached(now, it) }
+        BusResult(live, theoretical = false, at = now)
     } else {
         val fallback = theoreticalBuses(context.applicationContext, stopId)
         if (fallback.isEmpty()) error("Sin datos de Vitrasa ni horario para la parada $stopId")

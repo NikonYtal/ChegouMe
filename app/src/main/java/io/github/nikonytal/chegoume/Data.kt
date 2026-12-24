@@ -16,7 +16,7 @@ data class Stop(
 
 data class Bus(val line: String, val route: String, val minutes: Int)
 
-data class BusResult(val buses: List<Bus>, val theoretical: Boolean)
+data class BusResult(val buses: List<Bus>, val theoretical: Boolean, val at: Long = System.currentTimeMillis(), val stale: Boolean = false)
 
 fun loadStops(context: Context): List<Stop> {
     val raw = context.assets.open("paradas.json").bufferedReader().use { it.readText() }

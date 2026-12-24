@@ -165,4 +165,8 @@ fun walkPath(context: Context, a: Pair<Double, Double>, b: Pair<Double, Double>)
     return try { g.path(a, b) } catch (e: Exception) { null } ?: listOf(a, b)
 }
 
+private const val SHORT_WALK_MIN = 5
+
+fun shortWalk(walkMin: Int?): Boolean = walkMin != null && walkMin <= SHORT_WALK_MIN
+
 fun preferWalk(busMin: Int?, walkMin: Int?): Boolean = walkMin != null && (busMin == null || busMin - walkMin > 20)
