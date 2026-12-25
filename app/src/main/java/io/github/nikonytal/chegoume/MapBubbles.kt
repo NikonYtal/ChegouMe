@@ -48,7 +48,7 @@ import org.maplibre.android.maps.MapLibreMap
 import kotlin.math.abs
 
 private const val BUBBLE_ZOOM = 16.7
-private const val NEAR_STOPS = 6
+private const val NEAR_STOPS = 2
 
 class BubbleState {
     val cache = androidx.compose.runtime.mutableStateMapOf<Int, Pair<Long, BusResult>>()
