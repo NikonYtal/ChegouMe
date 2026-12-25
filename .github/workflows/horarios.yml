@@ -1,0 +1,59 @@
+name: Actualizar horarios
+
+on:
+  schedule:
+    - cron: "41 17 * * 4,5,6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency: actualizar-horarios
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: No se han podido actualizar los horarios
+    steps:
+      - uses: actions/checkout@v7
+      - name: Preparar los horarios
+        id: preparar
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tools/build_schedule.py horarios.json 2>&1 | tee informe.txt
+      - name: Publicarlos en la rama horarios
+        id: publicar
+        run: |
+          blob=$(git hash-object -w horarios.json)
+          if git fetch --depth 1 origin horarios && [ "$(git rev-parse FETCH_HEAD:horarios.json)" = "$blob" ]; then
+            echo "Ya estaban publicados."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tree=$(printf '100644 blob %s\thorarios.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "$(cat informe.txt)")
+          git push --force origin "$commit:refs/heads/horarios"
+      - name: Abrir una incidencia
+        if: failure() && (steps.preparar.outcome == 'failure' || steps.publicar.outcome == 'failure')
+        run: |
+          number=$(gh issue list --state open --author "app/github-actions" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -n 1)
+          if [ -z "$number" ]; then
+            { echo "La app sigue usando los últimos horarios buenos. Los tiempos en directo no se ven afectados."; echo; tail -n 20 informe.txt; echo; echo "Detalle: $RUN_URL"; } > cuerpo.md
+            gh issue create --title "$TITLE" --body-file cuerpo.md --assignee "$OWNER"
+          fi
+      - name: Cerrar la incidencia si ya funciona
+        if: success()
+        run: |
+          gh issue list --state open --author "app/github-actions" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' |
+          while read -r number; do
+            gh issue close "$number" --comment "Los horarios ya se han actualizado. Detalle: $RUN_URL"
+          done

@@ -36,7 +36,7 @@ Necesitas Android Studio, o el SDK de Android y un JDK. Funciona desde Android 7
 
 Está hecha con Kotlin, Jetpack Compose y MapLibre Native. No hace falta ninguna clave de API.
 
-La carpeta `tools/` tiene los scripts de Python que generan los datos incluidos en la app (mapa, calles y recorridos).
+La carpeta `tools/` tiene los scripts de Python que generan los datos incluidos en la app (mapa, calles, recorridos y horarios). El horario programado se renueva cada semana en la rama `horarios`, y la app lo descarga sola.
 
 ## Licencias
 
@@ -44,8 +44,8 @@ El **código** está bajo licencia [MIT](LICENSE). Los datos y recursos incluido
 
 | Recurso | Origen | Licencia |
 | --- | --- | --- |
-| Paradas, recorridos y cortes de tráfico | [Concello de Vigo](https://datos.vigo.org) | ODC-BY |
-| Tiempos de llegada, horarios y avisos de líneas | Vitrasa | De su titular |
+| Paradas, recorridos, horario programado y cortes de tráfico | [Concello de Vigo](https://datos.vigo.org) | ODC-BY |
+| Tiempos de llegada y avisos de líneas | Vitrasa | De su titular |
 | Accidentes y carreteras | [DGT](https://nap.dgt.es) | Condiciones de la DGT |
 | Mapa y calles | © OpenStreetMap contributors, [OpenFreeMap](https://openfreemap.org), © OpenMapTiles | ODbL y las de cada proyecto |
 | Fotos de calles (`calle_*.webp`), recortadas y difuminadas | EAPI y lolailo / Mapillary | CC BY-SA 4.0 |

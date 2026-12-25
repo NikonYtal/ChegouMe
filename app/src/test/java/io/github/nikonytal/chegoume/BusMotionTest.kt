@@ -71,6 +71,21 @@ class BusMotionTest {
         assertTrue(agedLive(r, 1_200_000) == null)
     }
 
+    @Test fun scheduleDates() {
+        assertTrue(spanOf("{\"from\":\"20261225\",\"to\":\"20261231\",\"dates\"")!!.label == "25–31 dic 2026")
+        assertTrue(Span("20261228", "20270103").label == "28 dic – 3 ene 2027")
+        assertTrue(spanOf("<html>") == null)
+        val c = java.util.GregorianCalendar(2027, 0, 5)
+        assertTrue(dateKey(c) == "20270105")
+    }
+
+    @Test fun scheduleAfterMidnight() {
+        assertTrue(minutesUntil(-1, 86_400 + 1_200, 600) == 10)
+        assertTrue(minutesUntil(-1, 80_000, 600) < 0)
+        assertTrue(minutesUntil(0, 570, 600) < 0 && minutesUntil(0, 1_200, 600) == 10)
+        assertTrue(minutesUntil(1, 600, 85_800) == 20)
+    }
+
     @Test fun walkLimit() = assertTrue(shortWalk(1) && shortWalk(5) && !shortWalk(6) && !shortWalk(null))
 
     @Test fun lastMinute() {

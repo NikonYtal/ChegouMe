@@ -6,12 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.util.Calendar
-import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 
 private const val VITRASA_URL = "http://infobus.vitrasa.es:8002/Default.aspx?parada=%d"
@@ -112,45 +109,7 @@ private fun fetchVitrasa(stop: Int): List<Bus>? {
     return buses.sortedBy { it.minutes }.take(MAX_BUSES)
 }
 
-private var schedule: JSONObject? = null
-
-private fun schedule(context: Context): JSONObject? {
-    schedule?.let { return it }
-    return synchronized(cache) {
-        schedule ?: try {
-            JSONObject(context.assets.open("horarios.json").bufferedReader().use { it.readText() }).also { schedule = it }
-        } catch (e: Exception) {
-            null
-        }
-    }
-}
-
-internal fun theoreticalBuses(context: Context, stop: Int): List<Bus> {
-    val sched = schedule(context) ?: return emptyList()
-    val times = sched.getJSONObject("stops").optJSONArray(stop.toString()) ?: return emptyList()
-    val routes = sched.getJSONArray("routes")
-    val weekdays = sched.getJSONObject("weekdays")
-    val now = Calendar.getInstance(TimeZone.getTimeZone("Europe/Madrid"))
-    val nowSec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
-    val out = mutableListOf<Bus>()
-    for (dayOffset in 0..1) {
-        val day = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, dayOffset) }
-        val weekday = (day.get(Calendar.DAY_OF_WEEK) + 5) % 7
-        val activeArr = weekdays.optJSONArray(weekday.toString()) ?: continue
-        val active = (0 until activeArr.length()).map { activeArr.getInt(it) }.toHashSet()
-        var sec = 0
-        for (k in 0 until times.length() step 3) {
-            sec += times.getInt(k)
-            if (times.getInt(k + 2) !in active) continue
-            val minutes = if (dayOffset == 0) (sec - nowSec) / 60 else (86400 - nowSec + sec) / 60
-            if (minutes < 0) continue
-            val r = routes.getJSONArray(times.getInt(k + 1))
-            out += Bus(r.getString(0), niceName(r.getString(1)), minutes)
-        }
-        if (out.size >= MAX_BUSES) break
-    }
-    return out.sortedBy { it.minutes }.take(MAX_BUSES)
-}
+internal fun theoreticalBuses(context: Context, stop: Int): List<Bus> = Schedule.buses(context, stop, MAX_BUSES)
 
 @Volatile private var liveDown = false
     set(v) { field = v; if (v) liveTimes.value = false }

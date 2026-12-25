@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.2 · 25 de diciembre de 2026
+
+- **Horarios que se renuevan solos.** El horario programado, que se usa cuando Vitrasa no responde, se descarga cada semana sin tener que actualizar la app.
+- **Festivos.** El horario programado es el de cada fecha, así que los festivos y las vísperas salen bien. También aparecen los buses que pasan después de medianoche.
+
 ## 1.1.1 · 24 de diciembre de 2026
 
 - **Buses que se daban por pasados.** Si Vitrasa retrasaba un bus que estaba a punto de llegar, el mapa lo daba por pasado. Ahora se corrige y sigue siendo el mismo bus.

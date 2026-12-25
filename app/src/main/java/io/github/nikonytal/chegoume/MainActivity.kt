@@ -119,6 +119,11 @@ private fun ComponentActivity.ownSpeedRecomposer(): androidx.compose.runtime.Rec
 }
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        Schedule.refresh(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -698,7 +703,6 @@ fun LineBadge(line: String) {
     )
 }
 
-const val SCHEDULE_UPDATED = "17 dic 2026"
 
 @Composable
 fun TravelModeButton(walk: Boolean, minutes: Int?, selected: Boolean, onClick: () -> Unit) {

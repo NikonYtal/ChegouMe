@@ -167,7 +167,7 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Horarios guardados", color = Color(0xFFE2EBFF), fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
-                Text(SCHEDULE_UPDATED, color = Color.White, fontSize = 17.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                Text(Schedule.label, color = Color.White, fontSize = 17.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
             }
             Text("Para cuando\nno hay conexión", color = Color(0xFFE2EBFF), fontSize = 12.sp, lineHeight = 16.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
@@ -319,7 +319,7 @@ private fun Credits() {
 }
 
 private val CREDITS = listOf(
-    "Tiempos de los buses" to "Se consultan directamente a Vitrasa desde tu móvil. Si Vitrasa no responde o no hay conexión, se usa el horario guardado ($SCHEDULE_UPDATED).",
+    "Tiempos de los buses" to "Se consultan directamente a Vitrasa desde tu móvil. Si Vitrasa no responde o no hay conexión, se usa el horario guardado, que son datos abiertos del Concello de Vigo (ODC-BY). Se renueva solo cada semana desde el GitHub de ChegouMe.",
     "Paradas y avisos" to "Paradas y cortes de tráfico: datos abiertos del Concello de Vigo (ODC-BY, datos.vigo.org). Accidentes y carreteras: DGT (nap.dgt.es). Avisos de líneas: Vitrasa.",
     "Mapa" to "© OpenStreetMap contributors (ODbL). Teselas de OpenFreeMap con datos de OpenMapTiles: Vigo va incluido en la app, del 14 dic 2026, y el resto se descarga al moverte. Motor: MapLibre Native. Calles para las rutas a pie: OpenStreetMap.",
     "Imágenes y letra" to "Fotos de calles de Vigo: EAPI y lolailo / Mapillary (CC BY-SA 4.0), recortadas y difuminadas. Iconos: Phosphor (MIT). Lector de QR: ZXing (Apache 2.0). Letra: Plus Jakarta Sans (OFL).",
