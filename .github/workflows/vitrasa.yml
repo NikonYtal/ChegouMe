@@ -1,0 +1,48 @@
+name: Comprobar Vitrasa
+
+on:
+  schedule:
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: comprobar-vitrasa
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: La web de tiempos de Vitrasa no responde como siempre
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Consultar las paradas
+        id: consulta
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tools/check_vitrasa.py | tee informe.txt
+      - name: Abrir una incidencia
+        if: failure() && steps.consulta.outcome == 'failure'
+        run: |
+          number=$(gh issue list --state open --author "app/github-actions" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -n 1)
+          if [ -z "$number" ]; then
+            { echo "La comprobación diaria ha fallado y puede que la app no muestre tiempos en directo."; echo; cat informe.txt; echo; echo "Detalle: $RUN_URL"; } > cuerpo.md
+            gh issue create --title "$TITLE" --body-file cuerpo.md --assignee "$OWNER"
+          fi
+      - name: Cerrar la incidencia si ya funciona
+        if: success()
+        run: |
+          gh issue list --state open --author "app/github-actions" --json number,title --jq '.[] | select(.title == env.TITLE) | .number' |
+          while read -r number; do
+            gh issue close "$number" --comment "Vitrasa vuelve a responder bien. Detalle: $RUN_URL"
+          done
