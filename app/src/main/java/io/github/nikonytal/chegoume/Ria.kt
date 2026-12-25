@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -294,7 +293,7 @@ fun RiaFavorites(page: Int, stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap
 
 @Composable
 private fun FavHill(i: Int, stop: Stop, t: FloatState, modifier: Modifier, onOpen: () -> Unit, onShowMap: () -> Unit, onRemove: () -> Unit) {
-    val w = watchStop(stop.id); val keep = rememberKeep(stop.id, onRemove)
+    val w = watchStop(stop.id, Motion.shown == 1, ahead = true); val keep = rememberKeep(stop.id, onRemove)
     val (street, detail) = remember(stop.id) { splitName(stop.name) }
     HillRow(i, w.buses.orEmpty(), t, modifier, onOpen, "Abrir la parada") { c ->
         Column {

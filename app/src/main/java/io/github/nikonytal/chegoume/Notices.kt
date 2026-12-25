@@ -37,10 +37,15 @@ class Notice(
     fun stage(now: Long): Int {
         if (end in 1 until now) return 2
         if (start > now && !sameDay(start, now)) return 1
-        if (hours != null && minuteOfDay(now) > hours.last && sameDay(end, now)) return 2
+        if (hours != null && minuteOfDay(now) > hours.last && sameDay(end, now) && !(overnight && sameDay(start, end))) return 2
         return 0
     }
-    fun activeNow(now: Long) = stage(now) == 0 && start <= now && (hours == null || minuteOfDay(now) in hours)
+    private val overnight get() = hours != null && hours.last < hours.first
+    fun activeNow(now: Long): Boolean {
+        if (stage(now) != 0 || start > now) return false
+        val m = minuteOfDay(now)
+        return hours == null || m in hours || (overnight && (m >= hours.first || (m <= hours.last && !sameDay(start, now))))
+    }
 }
 
 private val MADRID: TimeZone = TimeZone.getTimeZone("Europe/Madrid")
@@ -55,7 +60,7 @@ object Notices {
     var buttonAt = androidx.compose.ui.geometry.Rect.Zero
     val morph = androidx.compose.animation.core.Animatable(0f)
     private const val CITY_URL = "https://datos.vigo.org/data/trafico/avisos-trafico-es.geojson"
-    private const val ROADS_URL = "https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml"
+    private const val ROADS_URL = "https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml"
     private const val BUS_URL = "https://www.vitrasa.es/avisos"
 
     class Feed(val file: String, val keep: Long) {

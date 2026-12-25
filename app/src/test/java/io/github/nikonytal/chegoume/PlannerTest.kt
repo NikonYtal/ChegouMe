@@ -1,0 +1,41 @@
+package io.github.nikonytal.chegoume
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlannerTest {
+    private fun stop(id: Int, meters: Int) = Stop(id, "Parada $id", 42.23, -8.72 + meters / 82_440.0, emptyList())
+    private val stops = listOf(stop(1, 0), stop(2, 1500), stop(3, 3000), stop(4, 3100), stop(5, 4500), stop(6, 6000))
+    private fun line(name: String, vararg at: Pair<Int, Int>) = RoutePattern(name, "Centro", emptyList(), at.toList())
+    private val here = stops[0].lat to stops[0].lon
+
+    private fun plan(routes: List<RoutePattern>, dest: Int, buses: Map<Int, List<Bus>>) = runBlocking {
+        planTrips(routes, stops, stops.first { it.id == dest }, here, { _, b, p -> b.line == p.line }) { BusResult(buses[it].orEmpty(), false) }
+    }
+
+    @Test fun directTrip() {
+        val best = plan(listOf(line("1", 1 to 0, 2 to 1500, 3 to 3000)), 3, mapOf(1 to listOf(Bus("1", "Centro", 4)))).options.single()
+        assertEquals(listOf(1, 3, 4, 10, 14), listOf(best.board.id, best.dest.id, best.busMin, best.rideMin, best.totalMin))
+        assertNull(best.transfer)
+    }
+
+    @Test fun oneTransfer() {
+        val routes = listOf(line("1", 1 to 0, 2 to 1500, 3 to 3000), line("2", 4 to 0, 5 to 1400, 6 to 2900))
+        val best = plan(routes, 6, mapOf(1 to listOf(Bus("1", "Centro", 4)))).options.single()
+        assertEquals(listOf("1", "2"), listOf(best.pattern.line, best.transfer!!.pattern.line))
+        assertEquals(listOf(1, 3, 4, 6), listOf(best.board.id, best.dest.id, best.transfer.board.id, best.finalDest.id))
+    }
+
+    @Test fun neverBackwards() = assertTrue(plan(listOf(line("1", 3 to 0, 2 to 1500, 1 to 3000)), 3, mapOf(1 to listOf(Bus("1", "Centro", 4)))).options.isEmpty())
+
+    @Test fun cancelledSearchGivesNoAnswer() {
+        val r = runCatching {
+            runBlocking { planTrips(listOf(line("1", 1 to 0, 3 to 3000)), stops, stops[2], here, { _, _, _ -> true }) { throw CancellationException() } }
+        }
+        assertTrue(r.exceptionOrNull() is CancellationException)
+    }
+}

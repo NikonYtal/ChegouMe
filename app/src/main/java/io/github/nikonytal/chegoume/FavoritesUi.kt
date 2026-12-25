@@ -27,14 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 
 object StreetPhotos {
     private val all = intArrayOf(
@@ -135,7 +130,7 @@ private fun AddStop(text: String, modifier: Modifier, onClick: () -> Unit) {
 private fun FavoriteCard(stop: Stop, rows: Int, modifier: Modifier, onOpen: () -> Unit, onShowMap: () -> Unit, onRemove: () -> Unit) {
     var keep by rememberKeep(stop.id, onRemove)
     val appContext = LocalContext.current.applicationContext
-    val live = watchStop(stop.id)
+    val live = watchStop(stop.id, Motion.shown == 1, ahead = true)
     val buses = live.buses; val failed = live.failed; val theoretical = live.theoretical
     val shape = RoundedCornerShape(28.dp)
     val (street, detail) = remember(stop.id) { splitName(stop.name) }

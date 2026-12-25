@@ -44,10 +44,10 @@ fun niceName(text: String): String =
         .mapIndexed { i, w -> if (i > 0 && w in SMALL_WORDS) w else w.replaceFirstChar { it.uppercase() } }
         .joinToString(" ")
 
-internal fun parseVitrasa(page: String): List<Bus>? {
+internal fun parseVitrasa(page: String, plain: (String) -> String = { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString() }): List<Bus>? {
     val clean = page.replace(Regex("(?s)<style.*?</style>|<script.*?</script>"), "")
     val tokens = clean.replace(Regex("<[^>]+>"), "|").split("|")
-        .map { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
+        .map { plain(it).trim() }
         .filter { it.isNotEmpty() }
     val idx = tokens.indexOf("Min.")
     if (idx < 0) return if (tokens.any { it.startsWith("Hora:") }) emptyList() else null
@@ -182,7 +182,7 @@ private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = wi
 
 suspend fun fetchSoonest(context: Context, stopId: Int, upTo: Int): List<Bus>? = withContext(Dispatchers.IO) {
     if (liveDown) return@withContext null
-    cache[stopId]?.let { if (System.currentTimeMillis() - it.at < CACHE_MS) return@withContext it.result.buses }
+    cache[stopId]?.let { if (System.currentTimeMillis() - it.at < CACHE_MS) return@withContext it.result.takeIf { r -> !r.theoretical }?.buses }
     val page = try { download(stopId) } catch (e: Exception) { return@withContext null }
     val buses = parseVitrasa(page)?.ifEmpty { null } ?: return@withContext null
     val more = page.contains("__doPostBack('GridView1','Page\$")

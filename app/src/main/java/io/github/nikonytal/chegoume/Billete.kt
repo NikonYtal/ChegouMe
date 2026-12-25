@@ -203,7 +203,7 @@ fun BilleteFavorites(stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap: (Stop
 
 @Composable
 private fun Bono(i: Int, stop: Stop, modifier: Modifier, onOpen: () -> Unit, onShowMap: () -> Unit, onRemove: () -> Unit) {
-    val w = watchStop(stop.id); val keep = rememberKeep(stop.id, onRemove)
+    val w = watchStop(stop.id, Motion.shown == 1, ahead = true); val keep = rememberKeep(stop.id, onRemove)
     val torn = rememberTorn(); val scope = rememberCoroutineScope(); val calm = Motion.calm(LocalContext.current); val key = "bono:${stop.id}"
     val (street, detail) = remember(stop.id) { splitName(stop.name) }
     val c = bonoOf(stop.id, i); val cut = remember { floatArrayOf(0f) }

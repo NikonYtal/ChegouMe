@@ -12,7 +12,7 @@ object StreetCuts {
     private const val MIN_M = 15f
 
     @Synchronized
-    private fun ways(context: Context): List<IntArray> = ways ?: run {
+    fun ways(context: Context): List<IntArray> = ways ?: run {
         val arr = JSONArray(context.assets.open("calles.json").bufferedReader().use { it.readText() })
         List(arr.length()) { i ->
             val a = arr.getJSONArray(i); val out = IntArray(a.length() and 1.inv())

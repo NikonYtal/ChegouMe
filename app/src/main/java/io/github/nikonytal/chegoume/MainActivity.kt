@@ -20,12 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -39,16 +34,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.absoluteValue
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.foundation.layout.PaddingValues
 import kotlinx.coroutines.launch
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +47,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,18 +55,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -576,7 +559,7 @@ fun StopDetail(
     }
 
     val stopNames = remember(allStops) { allStops.associate { it.id to it.name } }
-    LaunchedEffect(stop.id) { while (true) { launch { Notices.refreshBus() }; Notices.refreshTraffic(); delay(60_000) } }
+    LaunchedEffect(stop.id) { owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) { launch { Notices.refreshBus() }; Notices.refreshTraffic(); delay(60_000) } } }
     var alerts by remember(stop.id) { mutableStateOf<Map<Pair<String, String>, List<BusAlert>>>(emptyMap()) }
     LaunchedEffect(stop.id, buses, Notices.city.list, Notices.roads.list, Notices.bus.list) {
         val list = buses.orEmpty().sortedBy { it.minutes }.distinctBy { it.line to it.route }
@@ -619,7 +602,7 @@ fun StopDetail(
                     walkOrigin = from
                     val near = shortWalk(walkInfo?.second)
                     scope.launch {
-                        val plan = if (near) null else try { planTrips(appContext, allStops, stop, from) } catch (e: Exception) { null }
+                        val plan = if (near) null else try { planTrips(appContext, allStops, stop, from) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
                         val opts = plan?.options ?: emptyList()
                         trips = opts
                         directTrips = plan?.direct ?: emptyList()

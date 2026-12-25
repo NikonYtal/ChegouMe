@@ -105,11 +105,7 @@ class Favorites(context: Context) {
     }
 }
 
-enum class ThemeMode(val label: String) {
-    System("Igual que el sistema"),
-    Light("Claro"),
-    Dark("Oscuro"),
-}
+enum class ThemeMode { System, Light, Dark }
 
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
@@ -180,19 +176,13 @@ fun isOnPattern(context: android.content.Context, stopId: Int, bus: Bus, pattern
 }
 
 fun findRoute(context: android.content.Context, stop: Stop, bus: Bus): ActiveRoute? {
-    val want = routeKey(bus.route)
-    val wantTokens = want.split(' ').filter { it.isNotEmpty() }.toSet()
     var best: ActiveRoute? = null
     var bestScore = -1.0
     for (r in loadRoutes(context)) {
         if (!r.line.equals(bus.line.trim(), ignoreCase = true)) continue
         val idx = r.stops.indexOfFirst { it.first == stop.id }
         if (idx < 0) continue
-        val have = routeKey(r.headsign)
-        val haveTokens = have.split(' ').filter { it.isNotEmpty() }.toSet()
-        val inter = wantTokens.intersect(haveTokens).size.toDouble()
-        val union = wantTokens.union(haveTokens).size.toDouble().coerceAtLeast(1.0)
-        val score = (if (want == have) 100.0 else 0.0) + 50.0 * inter / union + (r.stops.size - idx) / 1000.0
+        val score = similarity(bus.route, r.headsign) + (r.stops.size - idx) / 1000.0
         if (score > bestScore) { bestScore = score; best = ActiveRoute(r, stop, r.stops[idx].second) }
     }
     return best

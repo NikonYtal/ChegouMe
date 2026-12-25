@@ -1,7 +1,6 @@
 package io.github.nikonytal.chegoume
 
 import android.content.Context
-import org.json.JSONArray
 import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -34,16 +33,10 @@ private class WalkGraph(context: Context) {
     }
 
     init {
-        val text = context.assets.open("calles.json").bufferedReader().use { it.readText() }
-        val ways = JSONArray(text)
-        for (i in 0 until ways.length()) {
-            val a = ways.getJSONArray(i)
-            var la = a.getInt(0); var lo = a.getInt(1)
-            var prev = node(la, lo)
-            var k = 2
-            while (k + 1 < a.length()) {
-                la += a.getInt(k); lo += a.getInt(k + 1); k += 2
-                val cur = node(la, lo)
+        for (a in StreetCuts.ways(context)) {
+            var prev = node(a[0], a[1])
+            for (k in 2 until a.size step 2) {
+                val cur = node(a[k], a[k + 1])
                 if (cur != prev) {
                     if (ne == ea.size) { ea = ea.copyOf(ne * 2); eb = eb.copyOf(ne * 2) }
                     ea[ne] = prev; eb[ne] = cur; ne++

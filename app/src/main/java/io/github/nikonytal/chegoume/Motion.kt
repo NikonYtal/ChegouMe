@@ -1,11 +1,12 @@
 package io.github.nikonytal.chegoume
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.combine
 import android.content.Context
 import android.provider.Settings as SystemSettings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -257,4 +258,9 @@ fun FlyingBadge() {
         scaleX = 1f + 0.35f * arc; scaleY = scaleX; rotationZ = -10f * arc
         shadowElevation = 14.dp.toPx() * arc; shape = CircleShape; clip = false
     })
+}
+
+suspend fun androidx.lifecycle.Lifecycle.awaitMap() {
+    if (currentState == androidx.lifecycle.Lifecycle.State.RESUMED && Motion.mapShown) return
+    combine(currentStateFlow, snapshotFlow { Motion.mapShown }) { s, shown -> s == androidx.lifecycle.Lifecycle.State.RESUMED && shown }.first { it }
 }

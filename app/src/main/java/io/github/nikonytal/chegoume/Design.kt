@@ -1,7 +1,6 @@
 package io.github.nikonytal.chegoume
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,8 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -106,16 +103,20 @@ class StopWatch {
     var theoretical by mutableStateOf(false)
     var stale by mutableStateOf(false)
     var failed by mutableStateOf(false)
+    var at = 0L
 }
 
 @Composable
-fun watchStop(id: Int, on: Boolean = true, every: Long = 30_000): StopWatch {
+fun watchStop(id: Int, on: Boolean, every: Long = 30_000, ahead: Boolean = false): StopWatch {
     val ctx = LocalContext.current.applicationContext
     val w = remember(id) { StopWatch() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(id, on) {
-        while (on) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (on || (ahead && w.at == 0L)) {
+            if (System.currentTimeMillis() - w.at > 120_000) w.buses = null
             try {
                 val res = fetchBuses(ctx, id)
+                w.at = System.currentTimeMillis()
                 w.buses = res.buses; w.theoretical = res.theoretical; w.stale = res.stale; w.failed = false
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -123,7 +124,7 @@ fun watchStop(id: Int, on: Boolean = true, every: Long = 30_000): StopWatch {
                 w.failed = true
             }
             delay(if (w.failed || w.stale) 5_000 else every)
-        }
+        } }
     }
     return w
 }

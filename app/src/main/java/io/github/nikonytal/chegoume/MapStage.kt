@@ -1,5 +1,6 @@
 package io.github.nikonytal.chegoume
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,7 +27,6 @@ import org.maplibre.android.maps.MapLibreMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.tan
@@ -128,6 +128,8 @@ private fun DrawScope.stamp(img: ImageBitmap, p: Offset, s: Float, alpha: Float)
 
 const val ROUTE_DP = 5f
 const val ROUTE_CASING_DP = 8.5f
+
+fun routeHex(line: String, dark: Boolean) = "#%06X".format(0xFFFFFF and routeColor(line, dark).toArgb())
 
 fun routeColor(line: String, dark: Boolean): Color {
     val c = colorFor(line)

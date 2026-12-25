@@ -8,17 +8,13 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.animation.core.VectorConverter
-import android.view.Gravity
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import org.maplibre.geojson.LineString
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.LineLayer
@@ -29,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,8 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -63,9 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -76,7 +67,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -102,8 +92,7 @@ import kotlin.math.ln
 
 private const val MIN_ZOOM_FOR_STOPS = 12.6
 private const val FULL_ZOOM_FOR_STOPS = 13.8
-private fun routeRoom() = if (design == Design.Classic) 0f else RouteLive.lift.floatValue
-private const val BUBBLE_ZOOM = 16.7
+fun routeRoom() = if (design == Design.Classic) 0f else RouteLive.lift.floatValue
 private const val LOCATE_ZOOM = 16.5
 const val AUTO_LOCATE_ZOOM = 15.4
 var locateZoomOverride: Double? = null
@@ -115,47 +104,6 @@ private val VIGO = LatLng(42.2406, -8.7207)
 private const val STOPS_SOURCE = "vigobus-stops"
 private const val STOPS_LAYER = "vigobus-stops-dots"
 private const val FOCUS_LAYER = "vigobus-focus"
-private const val BUSES_SOURCE = "vigobus-live-buses"
-private const val BUSES_LAYER = "vigobus-live-buses-layer"
-private const val ICON_LIVE_BUS = "icon-live-bus"
-private const val BUSES_DOT_LAYER = "vigobus-live-buses-dot"
-private var mapTouched = false
-private var busSkin: Pair<String?, Boolean>? = null
-private const val BUS_METERS_PER_MIN = 250.0
-
-private fun pointAt(pts: List<Triple<Double, Double, Int>>, d: Double): Pair<Double, Double>? {
-    if (pts.isEmpty()) return null
-    var lo = 0; var hi = pts.size - 1
-    while (lo < hi) { val mid = (lo + hi) / 2; if (pts[mid].third < d) lo = mid + 1 else hi = mid }
-    if (lo == 0) return pts[0].first to pts[0].second
-    val a = pts[lo - 1]; val b = pts[lo]
-    val span = (b.third - a.third).coerceAtLeast(1)
-    val t = ((d - a.third) / span).coerceIn(0.0, 1.0)
-    return (a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t)
-}
-private val roundedCache = java.util.IdentityHashMap<RoutePattern, List<Triple<Double, Double, Int>>>()
-
-private fun roundedPts(p: RoutePattern): List<Triple<Double, Double, Int>> = synchronized(roundedCache) {
-    roundedCache.getOrPut(p) {
-        val src = p.pts
-        if (src.size < 3) return@getOrPut src
-        val total = src.last().third
-        if (total < 30) return@getOrPut src
-        val out = ArrayList<Triple<Double, Double, Int>>(total / 4 + 2)
-        var d = 0
-        while (d < total) {
-            val w = minOf(8.0, d.toDouble(), (total - d).toDouble())
-            var sa = 0.0; var so = 0.0; var n = 0
-            var k = -w
-            while (k <= w + 1e-9) { pointAt(src, d + k)?.let { sa += it.first; so += it.second; n++ }; k += 2.0 }
-            if (n == 0) out.add(src[0]) else out.add(Triple(sa / n, so / n, d))
-            d += 4
-        }
-        out.add(src.last())
-        out
-    }
-}
-
 private const val ICON_STOP = "icon-bus-stop"
 private const val ICON_FOCUS = "icon-bus-focus"
 private const val ROUTE_SOURCE = "vigobus-route"
@@ -226,14 +174,9 @@ fun StopMap(
     val head = headerZone()
     val headPx by rememberUpdatedState(with(androidx.compose.ui.platform.LocalDensity.current) { head.toPx() })
     val dark = LocalNight.current; val look = design
-    val neighborCache = remember(stops) { HashMap<Int, List<Stop>>() }
-    fun neighborsOf(st: Stop): List<Stop> = neighborCache.getOrPut(st.id) {
-        stops.filter { it.id != st.id && kotlin.math.abs(it.lat - st.lat) < 0.002 && distanceMeters(it.lat, it.lon, st.lat, st.lon) < 200.0 }
-    }
 
     val currentStops by rememberUpdatedState(stops)
     val currentSelect by rememberUpdatedState(onSelect)
-    val currentUser by rememberUpdatedState(userLoc)
     val currentFocus by rememberUpdatedState(focus)
     val currentRoute by rememberUpdatedState(route)
     val stopsById = remember(stops) { stops.associateBy { it.id } }
@@ -254,14 +197,11 @@ fun StopMap(
     var noticeNow by remember { mutableStateOf(System.currentTimeMillis()) }
     var zoom by remember { mutableStateOf(holder.map?.cameraPosition?.zoom ?: if (focus != null) FOCUS_ZOOM else DEFAULT_ZOOM) }
     var map by remember { mutableStateOf(holder.map) }
-    var dragHiddenId by remember { mutableIntStateOf(-1) }
-    var shownBubbleIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    val bubbleRects = remember { HashMap<Int, androidx.compose.ui.geometry.Rect>() }
+    val bubbles = remember { BubbleState() }
     var mapOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var camTick by remember { mutableIntStateOf(0) }
     var cuts by remember { mutableStateOf<Map<String, List<Pair<Double, Double>>>>(emptyMap()) }
     var cutOn by remember { mutableStateOf<String?>(null) }
-    var bubbleStops by remember { mutableStateOf<List<Stop>>(emptyList()) }
     val pickScope = androidx.compose.runtime.rememberCoroutineScope()
     fun pickAt(m: MapLibreMap, lat: Double, lon: Double, st: Stop?) {
         if (MapPick.drop != null) return
@@ -324,7 +264,7 @@ fun StopMap(
     val markImage = remember(design) { busIcon(34f * context.resources.displayMetrics.density, focusHex()).asImageBitmap() }
     val stopImage = remember(design) { busIcon(30f * context.resources.displayMetrics.density, stopHex()).asImageBitmap() }
     var styleTick by remember { mutableIntStateOf(0) }
-    fun hex(line: String) = "#%06X".format(0xFFFFFF and routeColor(line, dark).toArgb())
+    fun hex(line: String) = routeHex(line, dark)
 
     fun soon(n: Notice, now: Long) = n.kind == NoticeKind.Closed && n.stage(now) == 0 && !n.activeNow(now)
     var cutShown by remember { mutableStateOf<Pair<String, List<Pair<Double, Double>>>?>(null) }
@@ -776,7 +716,6 @@ fun StopMap(
         }
     }
 
-    val liteV = liteVersion.intValue
     val lean = if (look == Design.Ria && route != null && RouteLive.full && !isLowEndDevice(context)) 48.0 else 0.0
     LaunchedEffect(map, lean) {
         val mp = map ?: return@LaunchedEffect
@@ -789,167 +728,7 @@ fun StopMap(
         context.registerReceiver(rc, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         onDispose { context.unregisterReceiver(rc) }
     }
-    LaunchedEffect(map, route, liteV, look) {
-        val mp = map ?: return@LaunchedEffect
-        fun clear() { mp.style?.getSourceAs<GeoJsonSource>(BUSES_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>())) }
-        val r = route
-        RouteLive.at = null; RouteLive.text = ""
-        if (r == null || r.pattern.pts.isEmpty()) { clear(); return@LaunchedEffect }
-        val skin = r.pattern.line.takeIf { look == Design.Ria }; val busSize = context.resources.displayMetrics.density * (if (skin != null) 1.2f else 1f)
-        val pts = roundedPts(r.pattern)
-        val density = context.resources.displayMetrics.density
-        val lite = isLowEndDevice(context)
-        val fleet = BusFleet(r.distAtStop.toDouble(), pts.last().third.toDouble(), BUS_METERS_PER_MIN / 60)
-        fun clock() = android.os.SystemClock.elapsedRealtime() / 1000.0
-        fun mine(stopId: Int, b: Bus) = isOnPattern(context, stopId, b, r.pattern)
-        var framed = false
-        var scheduledIn: Double? = null
-        mapTouched = false
-        val opened = clock()
-        launch {
-            val variants = withContext(Dispatchers.IO) { loadRoutes(context) }.filter { p ->
-                p.line == r.pattern.line && routeKey(p.headsign) == routeKey(r.pattern.headsign) && p.stops.any { it.first == r.stop.id }
-            }.map { p -> p.stops.map { it.first }.toSet() }
-            val common = r.pattern.stops.filter { s -> variants.all { s.first in it } }
-            val locator = BusLocator(common, r.distAtStop.toDouble()) { id, upTo -> fetchSoonest(context, id, upTo)?.filter { mine(id, it) }?.map { it.minutes } }
-            var lastLive = clock()
-            while (true) {
-                val res = withContext(Dispatchers.IO) { runCatching { fetchBuses(context, r.stop.id) }.getOrNull() }
-                val mins = res?.buses?.filter { mine(r.stop.id, it) }?.map { it.minutes }?.sorted()?.take(4)
-                if (res != null && mins != null && !res.theoretical) {
-                    lastLive = clock(); scheduledIn = null
-                    fleet.update(mins, clock(), lag = 7.0, hidden = true)
-                    val skip = mins.size - fleet.driving.count { it.listed }
-                    for ((n, b) in fleet.driving.filter { it.listed }.withIndex()) {
-                        val k = n + skip
-                        if (n < 2 && k in mins.indices) {
-                            val first = !b.visible
-                            runCatching { locator.locate(b, mins, k, fleet.cruise, ::clock) }
-                            b.fix?.let { f -> fleet.cruise = fleet.cruise * 0.7 + f.v * 0.3 }
-                            if (first) b.place(clock(), fleet.stopAt, fleet.cruise)
-                        } else {
-                            val startsIn = b.remaining(clock()) - fleet.stopAt / fleet.cruise
-                            b.departAt = if (startsIn > 30) clock() + startsIn else null
-                            if (!b.visible) b.place(clock(), fleet.stopAt, fleet.cruise)
-                        }
-                        b.visible = true
-                    }
-                    if (!framed) while (drawingRoute) delay(50)
-                    val lead = fleet.buses.firstOrNull { it.visible && it.phase != MovingBus.Phase.Leaving }
-                    if (!framed && lead != null && clock() - opened < 20 && !mapTouched) pointAt(pts, if (lead.departAt != null) 0.0 else lead.d)?.let { (la, lo) ->
-                        framed = true
-                        val b = org.maplibre.android.geometry.LatLngBounds.Builder().include(LatLng(la, lo)).include(LatLng(r.stop.lat, r.stop.lon))
-                        r.walkFrom?.let { b.include(LatLng(it.first, it.second)) }
-                        val fit = mp.getCameraForLatLngBounds(b.build(), intArrayOf((60 * density).toInt(), (150 * density + headPx).toInt(), (84 * density).toInt(), ((130 + routeRoom()) * density).toInt()))
-                        if (fit != null) mp.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(fit).zoom(fit.zoom.coerceAtMost(16.5)).build()), 900)
-                    }
-                } else {
-                    if (clock() - lastLive > 45) fleet.buses.clear()
-                    scheduledIn = mins?.map { it * 60 - fleet.stopAt / fleet.cruise }?.filter { it > 30 }?.minOrNull()?.let { clock() + it }
-                }
-                val near = fleet.buses.any { it.phase == MovingBus.Phase.Arriving || it.phase == MovingBus.Phase.Stopped || it.announced <= 1 }
-                delay(if (res == null) 6_000 else if (near) 10_100 else 15_000)
-            }
-        }
-        val added = HashSet<Int>()
-        var lastStep = 0.0
-        val born = HashMap<MovingBus, Double>()
-        delay(if (calm) 0 else 1900)
-        while (true) {
-            val st = mp.style
-            if (st != null) {
-                if (busSkin != (skin to lite)) {
-                    listOf(BUSES_LAYER, BUSES_DOT_LAYER).forEach { st.removeLayer(it) }; st.removeSource(BUSES_SOURCE); busSkin = skin to lite
-                }
-                if (st.getSource(BUSES_SOURCE) == null) {
-                    if (lite) st.addImage(ICON_LIVE_BUS, busIcon(40f * density, skin?.let { hex(it) } ?: "#F57C00"))
-                    else for (b in 0 until BUS_HEADINGS) st.addImage("bus3d-$b", busSprite(b, busSize, line = skin))
-                    added.clear()
-                    st.addSource(GeoJsonSource(BUSES_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
-                    if (!lite) st.addLayer(CircleLayer(BUSES_DOT_LAYER, BUSES_SOURCE).withProperties(
-                        PropertyFactory.circleColor(skin?.let { hex(it) } ?: "#F57C00"), PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(2f),
-                        PropertyFactory.circleRadius(Expression.interpolate(Expression.linear(), Expression.zoom(),
-                            Expression.stop(11f, 7f), Expression.stop(13f, 7f), Expression.stop(14.5f, 0f))),
-                        PropertyFactory.circleStrokeOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(),
-                            Expression.stop(13f, 1f), Expression.stop(14.5f, 0f))),
-                    ))
-                    st.addLayer(SymbolLayer(BUSES_LAYER, BUSES_SOURCE).withProperties(
-                        if (lite) PropertyFactory.iconImage(ICON_LIVE_BUS) else PropertyFactory.iconImage(Expression.concat(Expression.literal("bus3d-"), Expression.toString(Expression.get("b")))),
-                        PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true),
-                        PropertyFactory.iconOpacity(Expression.coalesce(Expression.get("o"), Expression.literal(1f))),
-                        PropertyFactory.textField(Expression.toString(Expression.get("t"))),
-                        PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                        PropertyFactory.textSize(12f), PropertyFactory.textColor("#1B1B1B"),
-                        PropertyFactory.textHaloColor("#FFFFFF"), PropertyFactory.textHaloWidth(1.4f), PropertyFactory.textMaxWidth(16f),
-                        PropertyFactory.textOffset(arrayOf(0f, -3.4f)),
-                        PropertyFactory.textAllowOverlap(true), PropertyFactory.textIgnorePlacement(true),
-                        PropertyFactory.textOpacity(Expression.interpolate(Expression.linear(), Expression.zoom(),
-                            Expression.stop(12.5f, 0f), Expression.stop(13.5f, 1f))),
-                        PropertyFactory.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
-                            Expression.stop(12f, 0.0f), Expression.stop(13.5f, grown(0.45f)), Expression.stop(15f, grown(0.75f)), Expression.stop(16.5f, grown(1f)), Expression.stop(18.5f, grown(1.4f)))),
-                    ))
-                }
-                val lean3d = Math.cos(Math.toRadians(mp.cameraPosition.tilt))
-                fun smoothPt(d: Double) = pointAt(pts, d)
-                fun angleAt(d: Double): Double {
-                    val la0 = pointAt(pts, (d - 4).coerceAtLeast(0.0)); val lb = pointAt(pts, d + 4)
-                    if (la0 == null || lb == null) return 0.0
-                    val dx = (lb.second - la0.second) * Math.cos(Math.toRadians(la0.first)); val dy = -(lb.first - la0.first) * lean3d
-                    return if (dx == 0.0 && dy == 0.0) 0.0 else Math.atan2(dy, dx)
-                }
-                fun toBucket(ang: Double) = Math.floorMod(Math.round(ang / (2 * Math.PI) * BUS_HEADINGS).toInt(), BUS_HEADINGS)
-                fun bucketAt(d: Double) = toBucket(angleAt(d))
-                val feats = ArrayList<Feature>()
-                val t = clock()
-                if (lastStep > 0 && t - lastStep > 4) fleet.driving.forEach { it.place(t, fleet.stopAt, fleet.cruise) }
-                fleet.step(t, if (lastStep == 0.0) 0.02 else (t - lastStep).coerceIn(0.001, 0.3)); lastStep = t
-                val waiting = fleet.driving.filter { it.waiting(t) }
-                for (b in fleet.buses.asReversed()) if (b.visible && b !in waiting) smoothPt(b.d)?.let { (la, lo) ->
-                    var bucket = toBucket(angleAt(b.d))
-                    if (b.braking && !lite) {
-                        if (added.add(bucket)) st.addImage("bus3d-${bucket + BUS_HEADINGS}", busSprite(bucket, busSize, braking = true, line = skin))
-                        bucket += BUS_HEADINGS
-                    }
-                    feats.add(Feature.fromGeometry(Point.fromLngLat(lo, la)).also {
-                        it.addNumberProperty("b", bucket)
-                        it.addNumberProperty("o", b.alpha)
-                        it.addNumberProperty("s", if (calm) 1f else springAt(t - born.getOrPut(b) { t }, 1.8, 6.0))
-                        it.addStringProperty("t", when (b.phase) {
-                            MovingBus.Phase.Driving -> "${b.announced} min"
-                            MovingBus.Phase.Arriving -> "Llegando"
-                            MovingBus.Phase.Stopped -> "En la parada"
-                            MovingBus.Phase.Leaving -> ""
-                        })
-                    })
-                }
-                val parked = (waiting.filter { it.visible }.mapNotNull { it.departAt } + listOfNotNull(scheduledIn?.takeIf { it > t })).minOrNull()?.let { (it - t) / 60 }
-                if (parked != null) {
-                    pointAt(pts, 0.0)?.let { (la, lo) ->
-                        val whenMs = System.currentTimeMillis() + (parked * 60_000).toLong()
-                        val hhmm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(whenMs))
-                        feats.add(Feature.fromGeometry(Point.fromLngLat(lo, la)).also { it.addNumberProperty("b", bucketAt(0.0)); it.addStringProperty("t", "Sale de aquí a las $hhmm") })
-                    }
-                }
-                val lead = fleet.buses.firstOrNull { it.visible && it.phase != MovingBus.Phase.Leaving && it !in waiting }
-                RouteLive.at = lead?.d ?: parked?.let { 0.0 }
-                RouteLive.text = when (lead?.phase) { MovingBus.Phase.Driving -> "${lead.announced} min"; MovingBus.Phase.Arriving -> "Llegando"; MovingBus.Phase.Stopped -> "En la parada"; else -> if (parked != null) "Sale a las " + clockIn(Math.round(parked).toInt()) else "" }
-                st.getSourceAs<GeoJsonSource>(BUSES_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(feats))
-            }
-            delay(if (fleet.buses.isEmpty()) 250 else if (lite) 100 else 33)
-        }
-    }
-
-    LaunchedEffect(map, route, liteV) {
-        val mp = map ?: return@LaunchedEffect
-        if (route == null || isLowEndDevice(context)) return@LaunchedEffect
-        val t0 = System.currentTimeMillis()
-        while (true) {
-            val t = (System.currentTimeMillis() - t0) / 1000.0
-            val v = (Math.sin(t * 21) * 0.5 + Math.sin(t * 34) * 0.25).toFloat()
-            mp.style?.getLayerAs<SymbolLayer>(BUSES_LAYER)?.setProperties(PropertyFactory.iconTranslate(arrayOf(0f, v)))
-            delay(60)
-        }
-    }
+    RouteBuses(map, route, dark, headPx, drawingRoute)
 
     val noticeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(noticeOwner) {
@@ -1114,73 +893,14 @@ fun StopMap(
         }
     }
 
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
-    val busCache = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Long, BusResult>>() }
-    val inFlight = remember { HashSet<Int>() }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    fun loadStop(id: Int, maxAgeMs: Long) {
-        val old = busCache[id]
-        if (old != null && System.currentTimeMillis() - old.first < maxAgeMs) return
-        if (!inFlight.add(id)) return
-        scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { fetchBuses(context, id) }.getOrNull() }
-            if (r != null) busCache[id] = System.currentTimeMillis() to r
-            inFlight.remove(id)
-        }
-    }
-    LaunchedEffect(camTick, zoom, route, map) {
-        val mp = map
-        if (mp == null || route != null || zoom < BUBBLE_ZOOM - 0.6) { bubbleStops = emptyList(); return@LaunchedEffect }
-        val c = mp.cameraPosition.target ?: return@LaunchedEffect
-        val cs = mp.projection.toScreenLocation(c)
-        fun dp(st: Stop): Double {
-            val q = mp.projection.toScreenLocation(LatLng(st.lat, st.lon))
-            return Math.hypot((q.x - cs.x).toDouble(), (q.y - cs.y).toDouble()) / density
-        }
-        fun setStops(l: List<Stop>) { if (l.map { it.id } != bubbleStops.map { it.id }) bubbleStops = l }
-        val dm0 = context.resources.displayMetrics
-        fun onScreen(st: Stop): Boolean {
-            val q = mp.projection.toScreenLocation(LatLng(st.lat, st.lon))
-            return q.x >= 0 && q.x <= dm0.widthPixels && q.y >= 90 * density + headPx && q.y <= dm0.heightPixels - 130 * density
-        }
-        val kept = bubbleStops.filter { zoom >= BUBBLE_ZOOM && dp(it) <= 240.0 && onScreen(it) }
-        setStops(kept)
-        val dLat = 0.004; val dLon = 0.0055
-        val around = currentStops.filter { kotlin.math.abs(it.lat - c.latitude) < dLat && kotlin.math.abs(it.lon - c.longitude) < dLon }
-        val near = if (zoom >= BUBBLE_ZOOM) around.filter { dp(it) <= 120.0 } else emptyList()
-        val dm = context.resources.displayMetrics
-        val seen = if (zoom >= BUBBLE_ZOOM) around.filter {
-            val q = mp.projection.toScreenLocation(LatLng(it.lat, it.lon))
-            q.x >= 16 * density && q.x <= dm.widthPixels - 16 * density && q.y >= 130 * density + headPx && q.y <= dm.heightPixels - 230 * density
-        } else emptyList()
-        val wanted = if (seen.size in 1..2) seen else near
-        val cand = (wanted + kept).distinctBy { it.id }
-        val cur = kept.firstOrNull()
-        val best = cand.minByOrNull { dp(it) }
-        val pick = if (cur != null && best != null && dp(best) > dp(cur) - 14.0) cur else best
-        setStops(listOfNotNull(pick))
-    }
-    LaunchedEffect(map, route) {
-        while (true) {
-            val mp = map
-            val c = mp?.cameraPosition?.target
-            if (mp != null && c != null && route == null && zoom >= BUBBLE_ZOOM - 3.0) {
-                val shownIds = bubbleStops.map { it.id }.toSet()
-                currentStops.asSequence()
-                    .map { it to distanceMeters(c.latitude, c.longitude, it.lat, it.lon) }
-                    .filter { it.second <= 800.0 }.sortedBy { it.second }.take(40)
-                    .forEach { if (inFlight.size < 8) loadStop(it.first.id, if (it.first.id in shownIds) 12_000 else 40_000) }
-            }
-            delay(400)
-        }
-    }
+    BubbleLoader(bubbles, map, route, zoom, camTick, stops, headPx)
 
     Box(
         Modifier.fillMaxSize().onGloballyPositioned { mapOrigin = it.positionInRoot() }.pointerInput(map) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val rootPt = down.position + mapOrigin
-                val hit = bubbleRects.entries.firstOrNull { (id, r) -> id in shownBubbleIds && r.contains(rootPt) }?.key ?: return@awaitEachGesture
+                val hit = bubbles.rects.entries.firstOrNull { (id, r) -> id in bubbles.shown && r.contains(rootPt) }?.key ?: return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
                 var total = androidx.compose.ui.geometry.Offset.Zero
                 var dragged = false
@@ -1191,10 +911,10 @@ fun StopMap(
                         if (!ch.pressed) break
                         val d = ch.position - ch.previousPosition
                         total += d
-                        if (!dragged && total.getDistance() > slop) { dragged = true; dragHiddenId = hit }
+                        if (!dragged && total.getDistance() > slop) { dragged = true; bubbles.dragged = hit }
                         if (dragged) { map?.scrollBy(d.x, d.y); camTick++; ch.consume() }
                     }
-                } finally { if (dragged) dragHiddenId = -1 }
+                } finally { if (dragged) bubbles.dragged = -1 }
             }
         }.pointerInput(map) {
             awaitPointerEventScope {
@@ -1288,135 +1008,7 @@ fun StopMap(
                 androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(0.7f, 220f), 0.75f),
             exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 2 },
         ) { (route ?: lastRoute)?.let { if (look == Design.Billete) BilleteRouteTop(it, onClearRoute) else RouteLabel(it, backdrop, onClearRoute) } }
-        val sizes = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.unit.IntSize>() }
-        val retained = remember { androidx.compose.runtime.mutableStateMapOf<Int, Stop>() }
-        val activeIds = if (route == null && zoom >= BUBBLE_ZOOM)
-            bubbleStops.filter { busCache[it.id]?.second?.buses?.isNotEmpty() == true }.map { it.id } else emptyList()
-        val activeNow by rememberUpdatedState(activeIds)
-        SideEffect { shownBubbleIds = activeIds.toSet() }
-        val sideMemo = remember { HashSet<Int>() }
-        LaunchedEffect(activeIds) { bubbleStops.filter { it.id in activeIds }.forEach { retained[it.id] = it } }
-        val mp = map
-        if (mp != null && retained.isNotEmpty()) {
-            @Suppress("UNUSED_EXPRESSION") camTick
-            val lift = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toPx() }
-            val gap = 8 * density
-            fun wOf(id: Int) = (sizes[id]?.width?.takeIf { it > 0 } ?: (90 * density).toInt()).toFloat()
-            fun hOf(id: Int) = (sizes[id]?.height?.takeIf { it > 0 } ?: (60 * density).toInt()).toFloat()
-            class Pos(val st: Stop, val x: Float, val y: Float)
-            val pos = retained.values.map { st -> mp.projection.toScreenLocation(LatLng(st.lat, st.lon)).let { Pos(st, it.x, it.y) } }
-                .sortedByDescending { it.y }
-            val side = HashMap<Int, Int>()
-            val extra = HashMap<Int, Float>()
-            val placed = ArrayList<FloatArray>()
-            val sideGap = 20 * density
-            fun upRect(q: Pos, u: Float) = floatArrayOf(q.x - wOf(q.st.id) / 2, q.y - lift - u - hOf(q.st.id), q.x + wOf(q.st.id) / 2, q.y - lift - u)
-            fun sideRect(q: Pos, sd: Int): FloatArray {
-                val w = wOf(q.st.id); val h = hOf(q.st.id)
-                return if (sd < 0) floatArrayOf(q.x - sideGap - w, q.y - h / 2, q.x - sideGap, q.y + h / 2)
-                else floatArrayOf(q.x + sideGap, q.y - h / 2, q.x + sideGap + w, q.y + h / 2)
-            }
-            fun overlap(a: FloatArray, b: FloatArray) = a[0] < b[2] + gap && b[0] < a[2] + gap && a[1] < b[3] + gap && b[1] < a[3] + gap
-            val grp = IntArray(pos.size) { it }
-            fun find(i: Int): Int { var k = i; while (grp[k] != k) k = grp[k]; return k }
-            val extraGap = 56 * density
-            for (i in pos.indices) for (j in i + 1 until pos.size) {
-                val sticky = pos[i].st.id in sideMemo || pos[j].st.id in sideMemo
-                val a = upRect(pos[i], 0f); val b = upRect(pos[j], 0f)
-                val g = if (sticky) extraGap else 0f
-                if (a[0] < b[2] + g && b[0] < a[2] + g && a[1] < b[3] + g && b[1] < a[3] + g) grp[find(i)] = find(j)
-            }
-            val screenW = context.resources.displayMetrics.widthPixels.toFloat()
-            val prevMemo = HashSet(sideMemo)
-            sideMemo.clear()
-            pos.indices.groupBy { find(it) }.values.filter { it.size >= 2 }.forEach { g ->
-                val byX = g.sortedBy { pos[it].x }
-                val l = pos[byX.first()]; val r = pos[byX.last()]
-                val lr = sideRect(l, -1); val rr = sideRect(r, 1)
-                if (lr[0] >= (if (l.st.id in prevMemo) 2f else 34f) * density) { side[l.st.id] = -1; sideMemo.add(l.st.id) }
-                if (rr[2] <= screenW - (if (r.st.id in prevMemo) 2f else 34f) * density) { side[r.st.id] = 1; sideMemo.add(r.st.id) }
-            }
-            val offs = HashMap<Int, androidx.compose.ui.unit.IntOffset>()
-            val below = HashSet<Int>()
-            val belowGap = 17 * density
-            val userPt = currentUser?.let { u -> mp.projection.toScreenLocation(LatLng(u.first, u.second)) }
-            for (q in pos) {
-                val sd = side[q.st.id] ?: continue
-                val r = sideRect(q, sd); val u0 = upRect(q, 0f)
-                offs[q.st.id] = androidx.compose.ui.unit.IntOffset((r[0] - u0[0]).toInt(), (r[1] - u0[1]).toInt())
-                placed.add(r)
-            }
-            for (q in pos) {
-                val id = q.st.id
-                if (id in side) continue
-                val up = 0f
-                val ur = upRect(q, up)
-                val clashUp = placed.any { overlap(ur, it) }
-                val m8 = 8 * density
-                val dx = if (ur[0] < m8) m8 - ur[0] else if (ur[2] > screenW - m8) (screenW - m8) - ur[2] else 0f
-                val near = 18 * density
-                val neighPts = neighborsOf(q.st).map { mp.projection.toScreenLocation(LatLng(it.lat, it.lon)) }
-                val ptsToKeep = listOfNotNull(userPt) + neighPts
-                fun covers(r: FloatArray, pt: android.graphics.PointF) = pt.x > r[0] - near && pt.x < r[2] + near && pt.y > r[1] - near && pt.y < r[3] + near
-                val upR = floatArrayOf(ur[0] + dx, ur[1], ur[2] + dx, ur[3] + lift - near)
-                val hidesYou = ptsToKeep.any { covers(upR, it) }
-                val dRect = floatArrayOf(ur[0] + dx, q.y + belowGap, ur[2] + dx, q.y + belowGap + hOf(id))
-                val freeBelow = placed.none { overlap(dRect, it) } && ptsToKeep.none { covers(dRect, it) }
-                if ((hidesYou || clashUp) && freeBelow) {
-                    below.add(id); extra[id] = 0f
-                    offs[id] = androidx.compose.ui.unit.IntOffset(dx.toInt(), (dRect[1] - upRect(q, 0f)[1]).toInt())
-                    placed.add(dRect)
-                    continue
-                }
-                extra[id] = up; offs[id] = androidx.compose.ui.unit.IntOffset(dx.toInt(), -up.toInt())
-                placed.add(floatArrayOf(ur[0] + dx, ur[1], ur[2] + dx, ur[3]))
-            }
-            for (p in pos) {
-                val st = p.st
-                val up = extra[st.id] ?: 0f
-                val res = busCache[st.id]?.second ?: continue
-                val sd = side[st.id] ?: 0
-                val targetOff = offs[st.id] ?: androidx.compose.ui.unit.IntOffset.Zero
-                val visible = st.id in activeIds || st.id == dragHiddenId
-                androidx.compose.runtime.key(st.id) {
-                    val mode = sd * 10 + (if (st.id in below) 1 else 0)
-                    val offAnim = remember { androidx.compose.animation.core.Animatable(targetOff, androidx.compose.ui.unit.IntOffset.VectorConverter) }
-                    var lastMode by remember { mutableStateOf(mode) }
-                    LaunchedEffect(targetOff, mode) {
-                        if (mode != lastMode) { lastMode = mode; offAnim.animateTo(targetOff, androidx.compose.animation.core.tween(180)) }
-                        else offAnim.snapTo(targetOff)
-                    }
-                    val animOff = if (offAnim.isRunning) offAnim.value else targetOff
-                    LaunchedEffect(visible) {
-                        if (!visible) { delay(260); if (st.id !in activeNow && st.id != dragHiddenId) retained.remove(st.id) }
-                    }
-                    Box(
-                        Modifier.layout { measurable, constraints ->
-                            val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                            layout(constraints.maxWidth, constraints.maxHeight) {
-                                pl.place((p.x - pl.width / 2f).toInt() + animOff.x, (p.y - pl.height - lift).toInt() + animOff.y)
-                            }
-                        },
-                    ) {
-                        val dragAlpha by androidx.compose.animation.core.animateFloatAsState(if (st.id == dragHiddenId) 0f else 1f, androidx.compose.animation.core.tween(150), label = "dragHide")
-                        Box(Modifier.onSizeChanged { if (it.width > 0) sizes[st.id] = it }.onGloballyPositioned { bubbleRects[st.id] = it.boundsInRoot() }.graphicsLayer { alpha = dragAlpha }) {
-                            val isBelow = st.id in below
-                            val org = androidx.compose.ui.graphics.TransformOrigin(if (sd < 0) 1f else if (sd > 0) 0f else 0.5f, if (sd != 0) 0.5f else if (isBelow) 0f else 1f)
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = visible,
-                                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) +
-                                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing), initialScale = 0.92f, transformOrigin = org),
-                                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)) +
-                                    androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(200), targetScale = 0.95f, transformOrigin = org),
-                            ) {
-                                val maxDx = (wOf(st.id) / 2 - 16 * density).coerceAtLeast(0f)
-                                StopBubble(res, st.id, side = sd, stemPx = up, below = isBelow, name = st.name, pointerDx = (-targetOff.x.toFloat()).coerceIn(-maxDx, maxDx)) { selectOrPick(st) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        BubbleLayer(bubbles, map, route != null, zoom, { camTick }, stops, userLoc, selectOrPick)
     }
 }
 
@@ -1465,7 +1057,6 @@ private suspend fun movedWithin(ms: Long, tick: () -> Int): Boolean {
     return kotlinx.coroutines.withTimeoutOrNull(ms) { snapshotFlow(tick).first { it != start } } != null
 }
 
-private fun grown(size: Float) = Expression.product(Expression.literal(size), Expression.coalesce(Expression.get("s"), Expression.literal(1f)))
 
 private var lastHandledLocateTick = 0
 
@@ -1621,7 +1212,7 @@ private class MapHolder(val activity: ComponentActivity, focus: Stop?, dark: Boo
     }
 }
 
-private fun busIcon(sizePx: Float, colorHex: String): android.graphics.Bitmap {
+fun busIcon(sizePx: Float, colorHex: String): android.graphics.Bitmap {
     val s = sizePx.toInt().coerceAtLeast(24)
     val bmp = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
@@ -1646,78 +1237,4 @@ fun niceHeadsign(h: String): String {
     return words.mapIndexed { i, w ->
         if (i > 0 && w in small && words[i - 1] != "-") w else w.replaceFirstChar { it.uppercase() }
     }.joinToString(" ")
-}
-
-@Composable
-private fun StopBubble(res: BusResult, id: Int, side: Int = 0, stemPx: Float = 0f, below: Boolean = false, pointerDx: Float = 0f, name: String = "", onDrag: (Float, Float) -> Unit = { _, _ -> }, onDragEnd: () -> Unit = {}, onClick: () -> Unit) {
-    val bg = androidx.compose.ui.graphics.Color(0xFF24324F)
-    val ink = androidx.compose.ui.graphics.Color(0xFFF2F5FB)
-    val accent = if (design == Design.Classic) androidx.compose.ui.graphics.Color(0xFF2F6FE0) else androidx.compose.ui.graphics.Color(AndroidColor.parseColor(stopHex()))
-    val resNow by androidx.compose.runtime.rememberUpdatedState(res)
-    val clickNow by androidx.compose.runtime.rememberUpdatedState(onClick)
-    val card = remember(id) { androidx.compose.runtime.movableContentOf {
-        if (design == Design.Billete) { BilleteBubble(resNow, id) { clickNow() }; return@movableContentOf }
-        if (design == Design.Ria) { RiaBubble(resNow) { clickNow() }; return@movableContentOf }
-        val shown = resNow.buses.sortedBy { it.minutes }.distinctBy { it.line }.take(3)
-        Surface(
-            modifier = Modifier.clickable(onClick = { clickNow() }),
-            shape = androidx.compose.foundation.shape.CircleShape, color = bg, contentColor = ink, shadowElevation = 4.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, accent),
-        ) {
-            Row(Modifier.padding(start = 3.dp, end = 9.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(20.dp).background(accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                    NavIcon(0, androidx.compose.ui.graphics.Color.White, 13.dp)
-                }
-                shown.forEachIndexed { i, b ->
-                    androidx.compose.runtime.key(b.line) {
-                        val v = remember { androidx.compose.animation.core.Animatable(0f) }
-                        LaunchedEffect(Unit) { delay(30L + 60L * i); v.animateTo(1f, androidx.compose.animation.core.tween(220)) }
-                        Row(Modifier.graphicsLayer { alpha = v.value }, verticalAlignment = Alignment.CenterVertically) {
-                            if (i > 0) Text("·", color = androidx.compose.ui.graphics.Color(0xFF55617D), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 5.dp))
-                            else Spacer(Modifier.width(6.dp))
-                            Text(
-                                b.line, color = androidx.compose.ui.graphics.Color(0xFF1A1A1A),
-                                fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                                modifier = Modifier.background(colorFor(b.line), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                (if (resNow.theoretical) "~" else "") + (if (b.minutes < 1 && !resNow.theoretical) "ya" else "${b.minutes}'"),
-                                fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    } }
-    val tri: @Composable (Int) -> Unit = { dir ->
-        val vert = dir == 0 || dir == 2
-        Canvas(Modifier.size(width = if (vert) 10.dp else 5.dp, height = if (vert) 5.dp else 10.dp)) {
-            val path = androidx.compose.ui.graphics.Path().apply {
-                when (dir) {
-                    0 -> { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height) }
-                    2 -> { moveTo(0f, size.height); lineTo(size.width, size.height); lineTo(size.width / 2f, 0f) }
-                    1 -> { moveTo(0f, 0f); lineTo(size.width, size.height / 2f); lineTo(0f, size.height) }
-                    else -> { moveTo(size.width, 0f); lineTo(0f, size.height / 2f); lineTo(size.width, size.height) }
-                }
-                close()
-            }
-            drawPath(path, accent)
-        }
-    }
-    when {
-        side < 0 -> Row(verticalAlignment = Alignment.CenterVertically) { card(); tri(1) }
-        side > 0 -> Row(verticalAlignment = Alignment.CenterVertically) { tri(-1); card() }
-        below -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(pointerDx.toInt(), 0) }) { tri(2) }
-            card()
-        }
-        else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            card()
-            val shiftPtr = Modifier.offset { androidx.compose.ui.unit.IntOffset(pointerDx.toInt(), 0) }
-            if (stemPx > 0f) Box(shiftPtr.width(3.dp).height(with(androidx.compose.ui.platform.LocalDensity.current) { stemPx.toDp() }).background(bg))
-            Box(shiftPtr) { tri(0) }
-        }
-    }
 }

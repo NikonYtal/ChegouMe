@@ -1,5 +1,18 @@
 # Cambios
 
+## 1.3.1 · 25 de diciembre de 2026
+
+Versión de arreglos: una revisión completa de la app por dentro.
+
+- **Menos batería y datos.** La app deja de consultar en cuanto sales de ella, y el mapa y los favoritos solo preguntan cuando los estás viendo.
+- **Menos consultas a Vitrasa.** El mapa pide los tiempos de las 6 paradas más cercanas, en vez de 40.
+- **Cómo llegar.** Al cambiar de destino a mitad de una búsqueda ya no aparece por un momento que no hay buses.
+- **Buses en el mapa.** La posición del bus ya no se calcula con el horario programado como si fuera en directo.
+- **Cortes nocturnos.** Los avisos con horas que pasan de medianoche se marcan bien.
+- **Avisos de la DGT.** Se usa su dirección actual.
+- **Conexiones cifradas.** Solo se permite sin cifrar la web de tiempos de Vitrasa, que no ofrece otra opción.
+- **Por dentro.** Código del mapa repartido en varios archivos, restos eliminados, más pruebas, y GitHub compila y prueba cada cambio.
+
 ## 1.3 · 25 de diciembre de 2026
 
 - **Tres diseños para elegir.** En Ajustes, en «Diseño», puedes cambiar entre Clásico, Billete y Ría.
