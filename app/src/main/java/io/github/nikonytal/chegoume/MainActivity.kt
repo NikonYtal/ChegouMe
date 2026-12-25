@@ -208,7 +208,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
             android.widget.Toast.makeText(appContext, "No tengo el recorrido de la línea ${bus.line}", android.widget.Toast.LENGTH_SHORT).show()
         } else {
             Motion.badgeFrom?.let { if (!Motion.calm(appContext) && design != Design.Billete) Motion.flight = Motion.Flight(bus.line, it) }
-            RouteLive.full = false
+            RouteLive.full = design == Design.Ria
             focusManager.clearFocus(); route = r; mapFocus = stop; selected = null; tab = Tab.Map }
     }
     val showOnMap: (Stop) -> Unit = { stop -> focusManager.clearFocus(); mapFocus = stop; selected = null; tab = Tab.Map }

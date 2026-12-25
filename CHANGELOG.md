@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.3.2 · 25 de diciembre de 2026
+
+- **Ría.** Al abrir la ruta de un bus se ve primero el mapa, y en *Recorrido* la tienes con los nombres de las paradas.
+- **Bus más pequeño.** En Ría, el bus del mapa tiene ahora el tamaño del diseño Clásico.
+
 ## 1.3.1 · 25 de diciembre de 2026
 
 Versión de arreglos: una revisión completa de la app por dentro.

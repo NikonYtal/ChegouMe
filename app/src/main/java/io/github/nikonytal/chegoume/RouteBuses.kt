@@ -82,7 +82,7 @@ fun RouteBuses(map: MapLibreMap?, route: ActiveRoute?, dark: Boolean, head: Floa
         val r = route
         RouteLive.at = null; RouteLive.text = ""
         if (r == null || r.pattern.pts.isEmpty()) { clear(); return@LaunchedEffect }
-        val skin = r.pattern.line.takeIf { design == Design.Ria }; val busSize = context.resources.displayMetrics.density * (if (skin != null) 1.2f else 1f)
+        val skin = r.pattern.line.takeIf { design == Design.Ria }; val busSize = context.resources.displayMetrics.density * (if (skin != null) 0.85f else 1f)
         val pts = roundedPts(r.pattern)
         val density = context.resources.displayMetrics.density
         val lite = isLowEndDevice(context)
