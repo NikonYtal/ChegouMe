@@ -1,5 +1,10 @@
 package io.github.nikonytal.chegoume
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.awaitCancellation
+import androidx.compose.animation.animateContentSize
 import android.graphics.Color as AndroidColor
 import android.graphics.RectF
 import androidx.compose.runtime.SideEffect
@@ -262,7 +267,6 @@ fun StopMap(
     }
 
     val markImage = remember(design) { busIcon(34f * context.resources.displayMetrics.density, focusHex()).asImageBitmap() }
-    val stopImage = remember(design) { busIcon(30f * context.resources.displayMetrics.density, stopHex()).asImageBitmap() }
     var styleTick by remember { mutableIntStateOf(0) }
     fun hex(line: String) = routeHex(line, dark)
 
@@ -321,13 +325,13 @@ fun StopMap(
             }
             if (ahead.size >= 2) lines.add(Feature.fromGeometry(LineString.fromLngLats(ahead)).also { it.addStringProperty("k", "ahead"); it.addStringProperty("c", hex(leg.pattern.line)) })
             leg.walkFrom?.let { w ->
-                val path = walkPath(context, w, here.latitude to here.longitude)
+                val path = readyWalk(w, leg.stop.lat to leg.stop.lon)
                 lines.add(Feature.fromGeometry(LineString.fromLngLats(path.map { Point.fromLngLat(it.second, it.first) }))
                     .also { it.addStringProperty("k", "walk") })
             }
             val wt = leg.walkTo; val ds = leg.destStop
             if (wt != null && ds != null) {
-                val path = walkPath(context, ds.lat to ds.lon, wt)
+                val path = readyWalk(ds.lat to ds.lon, wt)
                 lines.add(Feature.fromGeometry(LineString.fromLngLats(path.map { Point.fromLngLat(it.second, it.first) }))
                     .also { it.addStringProperty("k", "walk") })
             }
@@ -516,6 +520,7 @@ fun StopMap(
         if (bloomed || !Motion.revealed || m.style == null) return@LaunchedEffect
         bloomed = true
     }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(map, styleTick, bloomed, liteVersion.intValue, stops) {
         val m = map ?: return@LaunchedEffect
         if (!bloomed) return@LaunchedEffect
@@ -609,7 +614,7 @@ fun StopMap(
                 rainSrc()?.setGeoJson(FeatureCollection.fromFeatures(feats)); raining = true
             } else if (raining) { rainSrc()?.setGeoJson(empty); raining = false }
             if (dirty && t - flushedAt > 0.3) { flush(); for (id in landed) if (id in falling && id !in flushedAt2) flushedAt2[id] = t }
-            if (falling.isEmpty() && !dirty && hideAt < 0) delay(90) else androidx.compose.runtime.withFrameNanos { }
+            if (falling.isEmpty() && !dirty && hideAt < 0) { lifecycle.awaitMap(); delay(90) } else androidx.compose.runtime.withFrameNanos { }
         }
     }
     LaunchedEffect(map, styleTick, camTick, Notices.city.list, Notices.roads.list, noticeNow, Motion.mapShown, bloomed, drawingRoute) {
@@ -664,8 +669,9 @@ fun StopMap(
 
     LaunchedEffect(map, route) {
         val mp = map ?: return@LaunchedEffect
-        val st = mp.style ?: return@LaunchedEffect
         drawingRoute = false
+        route?.let { prepareWalks(context, it) }
+        val st = mp.style ?: return@LaunchedEffect
         val fresh = route != null && route !== shownRoute && route.pattern.pts.isNotEmpty() && !calm
         shownRoute = route
         applyRoute(st, route, hidden = fresh)
@@ -799,34 +805,7 @@ fun StopMap(
         }
     }
 
-    @Suppress("DEPRECATION")
-    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val sm = context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager
-        val sensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
-            ?: sm?.getDefaultSensor(android.hardware.Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
-        val rot = FloatArray(9); val ori = FloatArray(3)
-        val listener = object : android.hardware.SensorEventListener {
-            override fun onSensorChanged(e: android.hardware.SensorEvent) {
-                android.hardware.SensorManager.getRotationMatrixFromVector(rot, e.values)
-                android.hardware.SensorManager.getOrientation(rot, ori)
-                val deg = ((Math.toDegrees(ori[0].toDouble()) + 360.0) % 360.0).toFloat()
-                val old = userHeading.floatValue
-                val diff = if (old.isNaN()) 360f else kotlin.math.abs(((deg - old + 540f) % 360f) - 180f)
-                if (diff >= 4f) userHeading.floatValue = deg
-            }
-            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
-        }
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
-            when (ev) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (sensor != null) sm?.registerListener(listener, sensor, 66_000)
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> sm?.unregisterListener(listener)
-                else -> {}
-            }
-        }
-        lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs); sm?.unregisterListener(listener) }
-    }
+    CompassEffect()
     LaunchedEffect(map) {
         val m = map ?: return@LaunchedEffect
         snapshotFlow { userHeading.floatValue }.collect { h ->
@@ -942,7 +921,7 @@ fun StopMap(
             },
             onRelease = { (it.parent as? android.view.ViewGroup)?.removeView(it) },
         )
-        MapStageLayer(stage, map, dark, { camTick }, stopImage, markImage)
+        MapStageLayer(stage, map, dark, { camTick }, markImage)
         val buttonsFade by androidx.compose.animation.core.animateFloatAsState(if (Notices.card != null) 0f else 1f, tween(180), label = "botones")
         map?.let { m ->
             ZoomButtons(
@@ -954,6 +933,10 @@ fun StopMap(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = barZone() + 12.dp + (if (route != null) RouteLive.lift.floatValue else 0f).dp).riseWithSheet().graphicsLayer { alpha = buttonsFade },
             )
         }
+        MapCredit(
+            backdrop,
+            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = barZone() + 12.dp + (if (route != null) RouteLive.lift.floatValue else 0f).dp).fadeWithSheet().graphicsLayer { alpha = buttonsFade },
+        )
         NoticeCard(
             Modifier.zIndex(10f).align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = barZone() + 12.dp),
             maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp, now = noticeNow,
@@ -1007,6 +990,62 @@ fun StopMap(
             exit = androidx.compose.animation.fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(220)) { -it / 2 },
         ) { (route ?: lastRoute)?.let { if (look == Design.Billete) BilleteRouteTop(it, onClearRoute) else RouteLabel(it, backdrop, onClearRoute) } }
         BubbleLayer(bubbles, map, route != null, zoom, { camTick }, stops, userLoc, selectOrPick)
+    }
+}
+
+@Composable
+private fun CompassEffect() {
+    val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        val sm = context.getSystemService(android.content.Context.SENSOR_SERVICE) as? android.hardware.SensorManager ?: return@LaunchedEffect
+        val sensor = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
+            ?: sm.getDefaultSensor(android.hardware.Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR) ?: return@LaunchedEffect
+        val rot = FloatArray(9); val ori = FloatArray(3)
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                android.hardware.SensorManager.getRotationMatrixFromVector(rot, e.values)
+                android.hardware.SensorManager.getOrientation(rot, ori)
+                val deg = ((Math.toDegrees(ori[0].toDouble()) + 360.0) % 360.0).toFloat()
+                val old = userHeading.floatValue
+                val diff = if (old.isNaN()) 360f else kotlin.math.abs(((deg - old + 540f) % 360f) - 180f)
+                if (diff >= 4f) userHeading.floatValue = deg
+            }
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+        }
+        combine(lifecycle.currentStateFlow, snapshotFlow { Motion.mapShown }) { s, shown -> s == Lifecycle.State.RESUMED && shown }
+            .distinctUntilChanged().collectLatest { on ->
+                if (on) try { sm.registerListener(listener, sensor, 66_000); awaitCancellation() } finally { sm.unregisterListener(listener) }
+            }
+    }
+}
+
+private const val CREDIT_MS = 5_000L
+
+@Composable
+private fun MapCredit(backdrop: Backdrop?, modifier: Modifier) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val web = androidx.compose.ui.platform.LocalUriHandler.current
+    val seen = Motion.revealed && Motion.mapShown
+    LaunchedEffect(open, seen) { if (open && seen) { delay(CREDIT_MS); open = false } }
+    val muted = mutedInk()
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier.glass(backdrop, shape).clip(shape)
+            .clickable(onClickLabel = if (open) "Abrir la licencia" else "Ver de dónde sale el mapa") { if (open) runCatching { web.openUri("https://www.openstreetmap.org/copyright") } else open = true }
+            .semantics { contentDescription = "Datos del mapa: OpenStreetMap, OpenMapTiles y OpenFreeMap" }
+            .animateContentSize(tween(260)).height(40.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(40.dp)) {
+            drawCircle(muted, 8.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+            drawCircle(muted, 1.1.dp.toPx(), center.copy(y = center.y - 3.4.dp.toPx()))
+            drawLine(muted, center.copy(y = center.y - 0.6.dp.toPx()), center.copy(y = center.y + 3.8.dp.toPx()), 1.8.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        if (open) Column(Modifier.padding(end = 15.dp)) {
+            Text("© OpenStreetMap", color = floatAccent(), fontSize = 12.5.sp, lineHeight = 16.sp, fontFamily = JakartaBold, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+            Text("OpenMapTiles · OpenFreeMap", color = muted, fontSize = 10.5.sp, lineHeight = 14.sp, fontFamily = Jakarta, maxLines = 1)
+        }
     }
 }
 

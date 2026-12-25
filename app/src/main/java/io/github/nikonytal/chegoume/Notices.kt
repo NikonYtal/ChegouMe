@@ -126,7 +126,8 @@ object Notices {
         ready.await()
         if (f.at > 0 && System.currentTimeMillis() - f.at < age) return@withLock
         val r = withContext(Dispatchers.IO) { runCatching(get) }
-        r.onSuccess { new ->
+        r.onSuccess { got ->
+            val new = got.distinctBy { it.id }
             val at = System.currentTimeMillis()
             f.list = new; f.at = at; f.failed = false
             withContext(Dispatchers.IO) { runCatching { save(f, new, at) } }
@@ -178,6 +179,7 @@ object Notices {
             val detail = if (Regex("\\p{L}\\?\\p{L}").containsMatchIn(text)) "" else text
             out += Notice("c${p.opt("nexp")}-$i", kind, title, place, detail, "Concello de Vigo", p.getDouble("lat"), p.getDouble("lon"), start, end, hours)
         }
+        if (out.isEmpty() && fs.length() > 0) error("Los avisos del Concello han cambiado de formato")
         return out.distinctBy { listOf(it.title, it.place, it.start, it.end, it.hours) }
     }
 

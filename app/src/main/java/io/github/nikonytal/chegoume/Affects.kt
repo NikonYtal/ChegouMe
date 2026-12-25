@@ -10,8 +10,6 @@ data class BusAlert(val title: String, val text: String, val source: String)
 data class DeadStop(val id: Int, val line: String?)
 
 object Affects {
-    private const val BUS_M_PER_MIN = 350
-
     fun onRoute(p: RoutePattern, stopDist: Int, minutes: Int, notices: List<Notice>, names: Map<Int, String>, now: Long): List<BusAlert> {
         val out = ArrayList<BusAlert>()
         for (n in notices) {

@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.nikonytal.chegoume"
         minSdk = 24
         targetSdk = 37
-        versionCode = 9
-        versionName = "1.3.4"
+        versionCode = 10
+        versionName = "1.3.5"
 
         ndk { abiFilters += if (project.hasProperty("slim")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }
@@ -38,7 +38,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("chegoume") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("chegoume") ?: signingConfigs.getByName("debug").takeIf { System.getenv("CI") != null }
             optimization {
                 enable = true
                 keepRules {

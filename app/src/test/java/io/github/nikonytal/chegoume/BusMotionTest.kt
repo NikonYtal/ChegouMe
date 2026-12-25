@@ -69,6 +69,8 @@ class BusMotionTest {
         assertTrue(agedLive(r, 1_030_000)!!.buses.map { it.minutes } == listOf(0, 2, 9))
         assertTrue(agedLive(r, 1_130_000)!!.buses.map { it.minutes } == listOf(1, 7))
         assertTrue(agedLive(r, 1_200_000) == null)
+        val gone = BusResult(listOf(Bus("A", "X", 1), Bus("B", "X", 8)), false, at = 1_000_000)
+        assertTrue(agedLive(gone, 1_170_000)!!.buses.map { it.minutes } == listOf(6))
     }
 
     @Test fun scheduleDates() {
@@ -77,13 +79,6 @@ class BusMotionTest {
         assertTrue(spanOf("<html>") == null)
         val c = java.util.GregorianCalendar(2027, 0, 5)
         assertTrue(dateKey(c) == "20270105")
-    }
-
-    @Test fun scheduleAfterMidnight() {
-        assertTrue(minutesUntil(-1, 86_400 + 1_200, 600) == 10)
-        assertTrue(minutesUntil(-1, 80_000, 600) < 0)
-        assertTrue(minutesUntil(0, 570, 600) < 0 && minutesUntil(0, 1_200, 600) == 10)
-        assertTrue(minutesUntil(1, 600, 85_800) == 20)
     }
 
     @Test fun walkLimit() = assertTrue(shortWalk(1) && shortWalk(5) && !shortWalk(6) && !shortWalk(null))

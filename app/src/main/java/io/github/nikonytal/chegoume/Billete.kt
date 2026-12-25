@@ -231,7 +231,7 @@ private fun Bono(i: Int, stop: Stop, modifier: Modifier, onOpen: () -> Unit, onS
                         }
                     }
                 }
-                if (w.theoretical) InkText("Horario programado, no en directo", 13.5f, Modifier.padding(start = 16.dp, bottom = 11.dp))
+                w.note?.let { InkText(it, 13.5f, Modifier.padding(start = 16.dp, bottom = 11.dp)) }
             }
         }
     }
@@ -330,7 +330,7 @@ fun BilleteBubble(res: BusResult, id: Int, onClick: () -> Unit) {
             }.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 InkText(b.line, 16f, bold = true)
                 Canvas(Modifier.padding(horizontal = 7.dp).width(2.dp).fillMaxHeight()) { dash(Offset(size.width / 2, 5.dp.toPx()), Offset(size.width / 2, size.height)) }
-                RollText(if (b.minutes < 1 && !res.theoretical) "Ya" else (if (res.theoretical) "~" else "") + b.minutes, Modifier.widthIn(min = 26.dp)) { InkText(it, 21f, bold = true) }
+                RollText(if (b.minutes < 1 && !res.rough) "Ya" else (if (res.rough) "~" else "") + b.minutes, Modifier.widthIn(min = 26.dp)) { InkText(it, 21f, bold = true) }
             }
         }
     }

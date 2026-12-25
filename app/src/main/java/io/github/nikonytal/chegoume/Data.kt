@@ -16,7 +16,9 @@ data class Stop(
 
 data class Bus(val line: String, val route: String, val minutes: Int)
 
-data class BusResult(val buses: List<Bus>, val theoretical: Boolean, val at: Long = System.currentTimeMillis(), val stale: Boolean = false)
+data class BusResult(val buses: List<Bus>, val theoretical: Boolean, val at: Long = System.currentTimeMillis(), val stale: Boolean = false) {
+    val rough get() = theoretical || stale
+}
 
 fun loadStops(context: Context): List<Stop> {
     val raw = context.assets.open("paradas.json").bufferedReader().use { it.readText() }
@@ -132,10 +134,13 @@ class ActiveRoute(
     val walkTo: Pair<Double, Double>? = null,
 )
 
-private var routesCache: List<RoutePattern>? = null
+@Volatile private var routesCache: List<RoutePattern>? = null
 
-fun loadRoutes(context: android.content.Context): List<RoutePattern> {
-    routesCache?.let { return it }
+private val routesLock = Any()
+
+fun loadRoutes(context: android.content.Context): List<RoutePattern> = routesCache ?: synchronized(routesLock) { routesCache ?: readRoutes(context).also { routesCache = it } }
+
+private fun readRoutes(context: android.content.Context): List<RoutePattern> {
     val text = context.assets.open("rutas.json").bufferedReader().use { it.readText() }
     val arr = org.json.JSONArray(text)
     val list = ArrayList<RoutePattern>(arr.length())
@@ -153,7 +158,6 @@ fun loadRoutes(context: android.content.Context): List<RoutePattern> {
         for (j in 0 until s.length() step 2) stops.add(s.getInt(j) to s.getInt(j + 1))
         list.add(RoutePattern(o.getString("l"), o.getString("h"), pts, stops))
     }
-    routesCache = list
     return list
 }
 

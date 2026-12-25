@@ -26,7 +26,6 @@ private const val CHECK_MS = 12 * 3_600_000L
 private const val RETRY_MS = 10 * 60_000L
 private const val MAX_BYTES = 12_000_000
 private const val MIN_STOPS = 900
-private const val DAY_S = 86_400
 private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 internal data class Span(val from: String, val to: String) {
@@ -45,19 +44,18 @@ internal fun spanOf(head: String): Span? = SPAN.find(head)?.let { Span(it.groupV
 
 internal fun dateKey(c: Calendar) = "%04d%02d%02d".format(java.util.Locale.ROOT, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
 
-internal fun minutesUntil(dayOffset: Int, sec: Int, nowSec: Int) = Math.floorDiv(dayOffset * DAY_S + sec - nowSec, 60)
-
 internal fun departures(times: IntArray, now: Calendar, limit: Int, byDate: (String) -> Set<Int>?, byWeekday: (String) -> Set<Int>?): List<Pair<Int, Int>> {
-    val nowSec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
+    val nowSec = now.timeInMillis / 1000
     val out = ArrayList<Pair<Int, Int>>()
     for (offset in -1..1) {
         val day = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
         val active = byDate(dateKey(day)) ?: byWeekday(((day.get(Calendar.DAY_OF_WEEK) + 5) % 7).toString()) ?: continue
+        val start = (day.clone() as Calendar).apply { set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }.timeInMillis / 1000 - 12 * 3600
         var sec = 0
         for (k in times.indices step 3) {
             sec += times[k]
             if (times[k + 2] !in active) continue
-            val minutes = minutesUntil(offset, sec, nowSec)
+            val minutes = Math.floorDiv(start + sec - nowSec, 60L).toInt()
             if (minutes >= 0) out += times[k + 1] to minutes
         }
         if (offset >= 0 && out.size >= limit) break

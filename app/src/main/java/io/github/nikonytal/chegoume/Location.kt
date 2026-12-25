@@ -27,7 +27,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 
 private const val GOOD_M = 35f
-private const val SEARCH_MS = 20_000L
+internal const val SEARCH_MS = 20_000L
 
 private fun ageSeconds(l: Location) = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos).coerceAtLeast(0) / 1e9
 
@@ -96,8 +96,9 @@ fun rememberLocate(onMove: (Pair<Double, Double>) -> Unit, onCenter: (Pair<Doubl
             fun start() {
                 stop()
                 if (!hasPermission(ctx)) return
+                val every = if (Motion.mapShown || SystemClock.elapsedRealtime() < followUntil) 2_000L else 15_000L
                 for (p in lm.allProviders) if (p != LocationManager.PASSIVE_PROVIDER) {
-                    try { lm.requestLocationUpdates(p, 2_000L, 0f, this, Looper.getMainLooper()) } catch (e: Exception) { }
+                    try { lm.requestLocationUpdates(p, every, 0f, this, Looper.getMainLooper()) } catch (e: Exception) { }
                 }
             }
             fun stop() = lm.removeUpdates(this)
@@ -129,6 +130,7 @@ fun rememberLocate(onMove: (Pair<Double, Double>) -> Unit, onCenter: (Pair<Doubl
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs); tracker.stop() }
     }
+    LaunchedEffect(Motion.mapShown) { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) tracker.start() }
     LaunchedEffect(searches) {
         if (searches == 0) return@LaunchedEffect
         kotlinx.coroutines.delay(SEARCH_MS)

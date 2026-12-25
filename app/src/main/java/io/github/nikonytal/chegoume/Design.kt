@@ -104,6 +104,7 @@ class StopWatch {
     var stale by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var at = 0L
+    val note get() = if (theoretical) "Horario programado, no en directo" else if (stale) "Último dato recibido, puede no ser exacto" else null
 }
 
 @Composable

@@ -31,7 +31,6 @@ private const val ICON_LIVE_BUS = "icon-live-bus"
 private const val BUSES_DOT_LAYER = "vigobus-live-buses-dot"
 var mapTouched = false
 private var busSkin: Pair<String?, Boolean>? = null
-private const val BUS_METERS_PER_MIN = 250.0
 
 private fun pointAt(pts: List<Triple<Double, Double, Int>>, d: Double): Pair<Double, Double>? {
     if (pts.isEmpty()) return null
@@ -86,7 +85,7 @@ fun RouteBuses(map: MapLibreMap?, route: ActiveRoute?, dark: Boolean, head: Floa
         val pts = roundedPts(r.pattern)
         val density = context.resources.displayMetrics.density
         val lite = isLowEndDevice(context)
-        val fleet = BusFleet(r.distAtStop.toDouble(), pts.last().third.toDouble(), BUS_METERS_PER_MIN / 60)
+        val fleet = BusFleet(r.distAtStop.toDouble(), pts.last().third.toDouble(), BUS_M_PER_MIN / 60)
         fun clock() = android.os.SystemClock.elapsedRealtime() / 1000.0
         fun mine(stopId: Int, b: Bus) = isOnPattern(context, stopId, b, r.pattern)
         var framed = false

@@ -154,7 +154,7 @@ private fun FavoriteCard(stop: Stop, rows: Int, modifier: Modifier, onOpen: () -
             list == null -> Note(if (failed) "Sin conexión · líneas " + stop.lines.joinToString(", ") else "Cargando…")
             list.isEmpty() -> Note("No hay buses previstos ahora mismo")
             else -> {
-                if (theoretical) Text("Horario programado, no en directo", Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp), color = mutedInk(), fontSize = 12.5.sp)
+                live.note?.let { Text(it, Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp), color = mutedInk(), fontSize = 12.5.sp) }
                 list.take(rows).forEachIndexed { i, bus ->
                     if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = floatInk().copy(alpha = 0.09f))
                     FavoriteBus(bus, theoretical)

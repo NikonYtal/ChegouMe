@@ -250,7 +250,7 @@ private fun WayBubble(res: BusResult, onClick: () -> Unit) {
     val list = res.buses.sortedBy { it.minutes }.distinctBy { it.line }.take(2)
     if (list.isEmpty()) return
     val spots = waySpots(list.map { it.minutes })
-    val here = list[0].minutes < 1 && !res.theoretical
+    val here = list[0].minutes < 1 && !res.rough
     val bg = floatColor(); val dark = isDark()
     val green = if (dark) Color(0xFF5CCB8D) else Color(0xFF1C7F47)
     val move = if (Motion.calm(LocalContext.current)) snap<Float>() else tween(900, easing = FastOutSlowInEasing)
@@ -273,9 +273,9 @@ private fun WayBubble(res: BusResult, onClick: () -> Unit) {
                         Box(Modifier.padding(top = 8.dp).background(bg, CircleShape).padding(2.dp).size(40.dp, 24.dp).background(colorFor(b.line), CircleShape), contentAlignment = Alignment.Center) {
                             Text(b.line, color = inkOn(colorFor(b.line)), fontSize = 12.5.sp, lineHeight = 14.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
-                        val now = b.minutes < 1 && !res.theoretical
+                        val now = b.minutes < 1 && !res.rough
                         Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RollText(if (now) "Ya" else (if (res.theoretical) "~" else "") + b.minutes) {
+                            RollText(if (now) "Ya" else (if (res.rough) "~" else "") + b.minutes) {
                                 Text(it, color = if (now) green else if (i == 0) floatInk() else mutedInk(), fontSize = if (i == 0) 17.sp else 14.sp, lineHeight = 20.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             if (i == 0 && !now) Text(" min", color = mutedInk(), fontSize = 11.sp, lineHeight = 20.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, maxLines = 1)

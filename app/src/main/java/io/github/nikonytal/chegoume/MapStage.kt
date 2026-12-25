@@ -49,26 +49,22 @@ class MapStage {
     class Tap(val id: Int, lat: Double, lon: Double) { val x = mercX(lon); val y = mercY(lat); var t0 = Double.NaN }
 
     val now = mutableDoubleStateOf(0.0)
-    var bloom by mutableStateOf<List<Stop>?>(null)
     var tap by mutableStateOf<Tap?>(null)
     var drops by mutableStateOf<List<Drop>>(emptyList())
-    internal var bloomT0 = Double.NaN
-    internal var bloomXY: DoubleArray? = null
-    internal var bloomDelay: FloatArray? = null
 
     fun clock() = System.nanoTime() / 1e9
-    val busy get() = bloom != null || drops.isNotEmpty() || tap != null
+    val busy get() = drops.isNotEmpty() || tap != null
 }
 
 @Composable
-fun MapStageLayer(stage: MapStage, map: MapLibreMap?, dark: Boolean, cameraTick: () -> Int, stopIcon: ImageBitmap, markIcon: ImageBitmap) {
+fun MapStageLayer(stage: MapStage, map: MapLibreMap?, dark: Boolean, cameraTick: () -> Int, markIcon: ImageBitmap) {
     val density = LocalDensity.current.density
     val signs = remember { HashMap<NoticeKind, ImageBitmap>() }
-    LaunchedEffect(stage, stage.bloom, stage.tap, stage.drops) {
+    LaunchedEffect(stage, stage.tap, stage.drops) {
         while (stage.busy) withFrameNanos { stage.now.doubleValue = stage.clock() }
         stage.now.doubleValue = stage.clock()
     }
-    if (map == null || (stage.bloom == null && stage.tap == null && stage.drops.isEmpty())) return
+    if (map == null || (stage.tap == null && stage.drops.isEmpty())) return
     Canvas(Modifier.fillMaxSize().fastFrames()) {
         val t = stage.now.doubleValue; cameraTick()
         val a = map.projection.toScreenLocation(LatLng(42.20, -8.76)); val b = map.projection.toScreenLocation(LatLng(42.26, -8.68))
@@ -77,18 +73,6 @@ fun MapStageLayer(stage: MapStage, map: MapLibreMap?, dark: Boolean, cameraTick:
         fun at(x: Double, y: Double) = Offset((a.x + (x - ax) * kx).toFloat(), (a.y + (y - ay) * ky).toFloat())
         val z = map.cameraPosition.zoom
 
-        stage.bloom?.let { stops ->
-            val xy = stage.bloomXY ?: DoubleArray(stops.size * 2) { if (it % 2 == 0) mercX(stops[it / 2].lon) else mercY(stops[it / 2].lat) }.also { stage.bloomXY = it }
-            if (stage.bloomT0.isNaN()) stage.bloomT0 = t
-            val wait = stage.bloomDelay ?: FloatArray(stops.size) { i -> ((at(xy[2 * i], xy[2 * i + 1]) - center).getDistance() / size.height).coerceAtMost(0.7f) * 0.85f }.also { stage.bloomDelay = it }
-            val al = markAlpha(z); val s0 = stopSize(z)
-            if (al > 0f) for (i in stops.indices) {
-                val p = at(xy[2 * i], xy[2 * i + 1])
-                if (p.x < -40 || p.y < -40 || p.x > size.width + 40 || p.y > size.height + 40) continue
-                val s = springAt(t - stage.bloomT0 - wait[i], 1.9, 6.5)
-                if (s > 0.01f) stamp(stopIcon, p, s0 * s, alpha = al)
-            }
-        }
         stage.tap?.let { tap ->
             if (tap.t0.isNaN()) tap.t0 = t
             val u = t - tap.t0; val p = at(tap.x, tap.y); val blue = if (dark) Color(0xFF8FB4FF) else Color(0xFF2F6FE0)

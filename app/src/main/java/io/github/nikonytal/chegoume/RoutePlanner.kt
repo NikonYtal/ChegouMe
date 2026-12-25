@@ -1,5 +1,13 @@
 package io.github.nikonytal.chegoume
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.CancellationException
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -84,10 +92,28 @@ object MapPick {
     fun cancel() { val c = onCancel; clear(); c?.invoke() }
 }
 
-class PlanResult(
-    val opts: List<TripOption>, val walk: Pair<Int, Int>, val from: Pair<Double, Double>,
-    val destStop: Stop, val destPoint: Pair<Double, Double>?, val endWalkM: Int, val endWalkMin: Int,
-)
+class PlanResult(val opts: List<TripOption>, val walk: Pair<Int, Int>, val from: Pair<Double, Double>, val dest: Stop, val failed: Boolean)
+
+internal const val NO_ROUTE = "Ahora mismo no encuentro un bus que te lleve (busco paradas a menos de 900 m andando, con un transbordo como máximo)."
+internal const val ROUTE_FAILED = "No he podido calcular la ruta en bus. Lo vuelvo a intentar enseguida."
+private const val PLAN_FRESH_MS = 60_000L
+private const val MOVED_M = 100.0
+
+internal suspend fun keepPlanning(lifecycle: Lifecycle, here: () -> Pair<Double, Double>?, shown: () -> Boolean = { true }, plan: suspend () -> Unit) {
+    while (true) {
+        val at = here()
+        plan()
+        withTimeoutOrNull(PLAN_FRESH_MS) {
+            snapshotFlow(here).first { it != null && (at == null || distanceMeters(at.first, at.second, it.first, it.second) > MOVED_M) }
+        }
+        combine(lifecycle.currentStateFlow, snapshotFlow(shown)) { s, on -> s == Lifecycle.State.RESUMED && on }.first { it }
+    }
+}
+
+internal suspend fun tryPlan(context: android.content.Context, stops: List<Stop>, dest: Stop, from: Pair<Double, Double>): Plan? =
+    try { planTrips(context, stops, dest, from) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        android.util.Log.w("VigoBus", "No se pudo calcular la ruta", e); null
+    }
 
 class PlannerState {
     var mode by mutableIntStateOf(0)
@@ -117,7 +143,7 @@ fun placeForPoint(stops: List<Stop>, lat: Double, lon: Double, stop: Stop?): Pla
 @Composable
 fun StopsTab(
     ps: PlannerState, stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -> Unit,
-    favs: List<Stop>, onSelect: (Stop) -> Unit, onPickOnMap: (Int) -> Unit, onTrip: (TripOption, PlanResult) -> Unit, onWalk: (PlanResult) -> Unit,
+    favs: List<Stop>, onSelect: (Stop) -> Unit, onPickOnMap: (Int) -> Unit, onTrip: (TripOption) -> Unit, onWalk: (PlanResult) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     Column(Modifier.fillMaxSize()) {
@@ -156,30 +182,37 @@ fun StopsTab(
 @Composable
 fun RoutePlanner(
     ps: PlannerState, stops: List<Stop>, favs: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -> Unit,
-    onPickOnMap: (Int) -> Unit, onTrip: (TripOption, PlanResult) -> Unit, onWalk: (PlanResult) -> Unit,
+    onPickOnMap: (Int) -> Unit, onTrip: (TripOption) -> Unit, onWalk: (PlanResult) -> Unit,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
-    LaunchedEffect(ps.origin, ps.dest, (ps.origin?.me == true || ps.dest?.me == true) && userLoc != null) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val loc by rememberUpdatedState(userLoc)
+    LaunchedEffect(ps.origin, ps.dest) {
         val o = ps.origin; val d = ps.dest
-        if (o == null || d == null) { ps.result = null; ps.loading = false; ps.message = null; return@LaunchedEffect }
-        val ends = tripEnds(o, d, userLoc ?: lastLocation(ctx))
-        if (ends == null) { onLocate(); ps.result = null; ps.loading = false; ps.message = "Buscando tu ubicación…"; return@LaunchedEffect }
-        val (from, to) = ends
-        val (dLat, dLon) = to
-        val destStop = d.stop ?: stops.minByOrNull { distanceMeters(dLat, dLon, it.lat, it.lon) } ?: return@LaunchedEffect
-        val destPoint = if (d.stop == null) dLat to dLon else null
-        val end = destPoint?.let { walkBetween(destStop.lat to destStop.lon, it) }
-        val endM = end?.first ?: 0
-        val endMin = if (end == null || endM < 40) 0 else end.second
-        val walk = walkBetween(from, to)
-        ps.message = null; ps.loading = true; ps.result = null
-        val plan = if (shortWalk(walk.second)) null else try { planTrips(ctx, stops, destStop, from) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-        val opts = plan?.options ?: emptyList()
-        val bestBus = opts.minOfOrNull { it.totalMin + endMin }
-        ps.travelWalk = preferWalk(bestBus, walk.second)
-        ps.result = PlanResult(opts, walk, from, destStop, destPoint, endM, endMin)
-        ps.loading = false
+        ps.result = null; ps.message = null; ps.loading = o != null && d != null
+        if (o == null || d == null) return@LaunchedEffect
+        var asked = false
+        keepPlanning(lifecycle, { if (o.me || d.me) loc else null }, { Motion.shown == 3 }) {
+            fun ends() = tripEnds(o, d, loc ?: lastLocation(ctx))
+            if (ends() == null && !asked) {
+                asked = true; ps.message = "Buscando tu ubicación…"; onLocate()
+                withTimeoutOrNull(SEARCH_MS) { snapshotFlow { loc }.first { it != null } }
+            }
+            val (from, to) = ends() ?: run {
+                ps.loading = false; ps.message = "No encuentro tu ubicación. Revisa el permiso o elige el punto en el mapa."
+                return@keepPlanning
+            }
+            ps.message = null
+            val dest = d.stop ?: Stop(-1, "Destino", to.first, to.second, emptyList())
+            val walk = walkBetween(from, to)
+            val near = shortWalk(walk.second)
+            val plan = if (near) null else tryPlan(ctx, stops, dest, from)
+            val opts = plan?.options.orEmpty()
+            if (ps.result == null) ps.travelWalk = preferWalk(opts.minOfOrNull { it.totalMin }, walk.second)
+            ps.result = PlanResult(opts, walk, from, dest, failed = plan == null && !near)
+            ps.loading = false
+        }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -222,7 +255,7 @@ fun RoutePlanner(
 
         AnimatedVisibility(ps.loading || ps.message != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
             Column(Modifier.padding(top = 16.dp)) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                if (ps.loading) LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
                 Text(ps.message ?: "Buscando la mejor ruta…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }
@@ -235,13 +268,8 @@ fun RoutePlanner(
         ) {
             if (r != null) Column(Modifier.padding(top = 8.dp)) {
                 TripResults(
-                    r.opts, r.walk, ps.travelWalk, { ps.travelWalk = it }, "Tu ruta",
-                    "Ahora mismo no encuentro un bus que te lleve (busco paradas a menos de 900 m andando, con un transbordo como máximo).",
-                    extraMin = r.endWalkMin, onWalk = { onWalk(r) }, onTrip = { onTrip(it, r) },
-                )
-                if (r.destPoint != null && r.endWalkMin > 0 && !ps.travelWalk) Text(
-                    "El bus te deja en la parada ${r.destStop.id} (${r.destStop.name}), a ${r.endWalkM} m de tu destino.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+                    r.opts, r.walk, ps.travelWalk, { ps.travelWalk = it }, "Tu ruta", if (r.failed) ROUTE_FAILED else NO_ROUTE,
+                    onWalk = { onWalk(r) }, onTrip = onTrip,
                 )
             }
         }

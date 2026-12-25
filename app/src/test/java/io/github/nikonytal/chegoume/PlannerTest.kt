@@ -19,7 +19,7 @@ class PlannerTest {
 
     @Test fun directTrip() {
         val best = plan(listOf(line("1", 1 to 0, 2 to 1500, 3 to 3000)), 3, mapOf(1 to listOf(Bus("1", "Centro", 4)))).options.single()
-        assertEquals(listOf(1, 3, 4, 10, 14), listOf(best.board.id, best.dest.id, best.busMin, best.rideMin, best.totalMin))
+        assertEquals(listOf(1, 3, 4, 12, 16), listOf(best.board.id, best.dest.id, best.busMin, best.rideMin, best.totalMin))
         assertNull(best.transfer)
     }
 
@@ -30,7 +30,7 @@ class PlannerTest {
         val best = transfer(15, 25, 40).single()
         assertEquals(listOf("1", "2"), listOf(best.pattern.line, best.transfer!!.pattern.line))
         assertEquals(listOf(1, 3, 4, 6), listOf(best.board.id, best.dest.id, best.transfer.board.id, best.finalDest.id))
-        assertEquals(listOf(2, 9, 35), listOf(best.transfer.walkMin, best.transfer.waitMin, best.totalMin))
+        assertEquals(listOf(2, 7, 36), listOf(best.transfer.walkMin, best.transfer.waitMin, best.totalMin))
     }
 
     @Test fun noTransferToABusThatDoesNotRun() {
@@ -53,5 +53,30 @@ class PlannerTest {
             runBlocking { planTrips(listOf(line("1", 1 to 0, 3 to 3000)), stops, stops[2], here, { _, _, _ -> true }, { emptyList() }) { throw CancellationException() } }
         }
         assertTrue(r.exceptionOrNull() is CancellationException)
+    }
+
+    @Test fun aPointOnTheMapIsReachedOnFootFromTheBusStop() {
+        val far = 3260; val point = Stop(-1, "Destino", 42.23, -8.72 + far / 82_440.0, emptyList())
+        val o = runBlocking { planTrips(listOf(line("1", 1 to 0, 2 to 1500, 3 to 3000)), stops, point, here, { _, _, _ -> true }, { emptyList() }) { BusResult(listOf(Bus("1", "Centro", 4)), false) } }.options.single()
+        assertEquals(3, o.dest.id)
+        assertEquals(point, o.target)
+        assertTrue(o.endWalkM in 255..265)
+    }
+
+    @Test fun aPointFarFromEveryStopStillHasABus() {
+        val point = Stop(-1, "Destino", 42.23, -8.72 + 6700 / 82_440.0, emptyList())
+        val o = runBlocking { planTrips(listOf(line("1", 1 to 0, 6 to 6000)), stops, point, here, { _, _, _ -> true }, { emptyList() }) { BusResult(listOf(Bus("1", "Centro", 4)), false) } }.options.single()
+        assertEquals(6, o.dest.id)
+    }
+
+    @Test fun aLineHiddenByTheTenFirstBusesComesFromTheTimetable() {
+        val full = (1..10).map { Bus("9", "Praia", it * 2) }
+        val best = plan(listOf(line("1", 1 to 0, 3 to 3000)), 3, mapOf(1 to full), mapOf(1 to listOf(5, 26, 50).map { Bus("1", "Centro", it) })).options.single()
+        assertEquals(26, best.busMin)
+        assertTrue(best.theoretical)
+    }
+
+    @Test fun noTimesAtAllIsAnError() {
+        assertTrue(runCatching { runBlocking { planTrips(listOf(line("1", 1 to 0, 3 to 3000)), stops, stops[2], here, { _, _, _ -> true }, { emptyList() }) { error("sin red") } } }.isFailure)
     }
 }

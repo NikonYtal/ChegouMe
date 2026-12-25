@@ -1,5 +1,7 @@
 package io.github.nikonytal.chegoume
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.lifecycle.repeatOnLifecycle
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -268,7 +270,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
         focusManager.clearFocus(); sheetStop = st; sheetGoal = 1f; sheetScroll.p = -1f; Notices.open = false; Notices.card = null
         scope.launch { sheetProgress.animateTo(1f, androidx.compose.animation.core.spring(0.92f, 130f, 0.0005f)) }
     }
-    val showTrip: (TripOption, Pair<Double, Double>?) -> Unit = { o, endPt ->
+    val showTrip: (TripOption) -> Unit = { o ->
         closeSheet()
         focusManager.clearFocus()
         RouteLive.full = design == Design.Ria
@@ -276,11 +278,11 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
             o.pattern, o.board, o.boardDist, o.dest, o.destDist, o.from,
             second = o.transfer?.let { t ->
                 ActiveRoute(t.pattern, t.board, t.boardDist, t.dest, t.destDist, Pair(o.dest.lat, o.dest.lon),
-                    walkTo = t.target?.let { Pair(it.lat, it.lon) } ?: endPt)
+                    walkTo = t.target?.let { Pair(it.lat, it.lon) } )
             },
-            walkTo = o.target?.let { Pair(it.lat, it.lon) } ?: if (o.transfer == null) endPt else null,
+            walkTo = o.target?.let { Pair(it.lat, it.lon) },
         )
-        mapFocus = o.finalDest; selected = null; tab = Tab.Map
+        mapFocus = o.finalDest.takeIf { it.id > 0 }; selected = null; tab = Tab.Map
     }
     val planner = remember { PlannerState() }
     val pickOnMap: (Int) -> Unit = { i ->
@@ -291,6 +293,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
         ) { lat, lon, st -> planner.set(i, placeForPoint(stops, lat, lon, st)); planner.mode = 1; tab = Tab.Stops }
         tab = Tab.Map
     }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { MapPick.clear(); mapEmptyTap = {} } }
     BackHandler(enabled = MapPick.label != null) { MapPick.cancel() }
     LaunchedEffect(tab, selected) { Motion.mapShown = tab == Tab.Map && selected == null; Motion.shown = if (selected != null) -1 else tab.ordinal }
     LaunchedEffect(tab) { Tear.forget() }
@@ -306,7 +309,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
                         onShowMap = { closeSheet(); showOnMap(st) },
                         onShowRoute = { bus -> closeSheet(); showRoute(st, bus) },
                         allStops = stops, userLoc = userLoc, onLocate = locate,
-                        onShowTrip = { o -> showTrip(o, null) },
+                        onShowTrip = showTrip,
                         onShowWalk = { from ->
                             closeSheet()
                             focusManager.clearFocus()
@@ -379,11 +382,10 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
                             planner, stops, userLoc, locate, stops.filter { it.id in favIds },
                             onSelect = { focusManager.clearFocus(); selected = it },
                             onPickOnMap = pickOnMap,
-                            onTrip = { o, r -> showTrip(o, r.destPoint) },
+                            onTrip = showTrip,
                             onWalk = { r ->
                                 focusManager.clearFocus()
-                                val target = r.destPoint?.let { Stop(-1, "Destino", it.first, it.second, emptyList()) } ?: r.destStop
-                                route = ActiveRoute(RoutePattern("", "", emptyList(), emptyList()), target, 0, walkFrom = r.from)
+                                route = ActiveRoute(RoutePattern("", "", emptyList(), emptyList()), r.dest, 0, walkFrom = r.from)
                                 mapFocus = null; selected = null; tab = Tab.Map
                             },
                         )
@@ -525,19 +527,32 @@ fun StopDetail(
     var updatedAt by remember(stop.id) { mutableStateOf<String?>(null) }
     var stale by remember(stop.id) { mutableStateOf(false) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var loading by remember(stop.id) { mutableStateOf(false) }
-    var refreshTick by remember(stop.id) { mutableStateOf(0) }
     var trips by remember(stop.id) { mutableStateOf<List<TripOption>?>(null) }
     var directTrips by remember(stop.id) { mutableStateOf<List<TripOption>>(emptyList()) }
     var walkInfo by remember(stop.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     var walkOrigin by remember(stop.id) { mutableStateOf<Pair<Double, Double>?>(null) }
     var travelWalk by remember(stop.id) { mutableStateOf(false) }
     var planning by remember(stop.id) { mutableStateOf(false) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var planFailed by remember(stop.id) { mutableStateOf(false) }
+    var goTick by remember(stop.id) { mutableStateOf(0) }
+    val loc by androidx.compose.runtime.rememberUpdatedState(userLoc)
+    LaunchedEffect(stop.id, goTick) {
+        if (goTick == 0) return@LaunchedEffect
+        planning = true; trips = null; directTrips = emptyList()
+        keepPlanning(owner.lifecycle, { loc }) {
+            val from = loc ?: lastLocation(appContext) ?: run { planning = false; return@keepPlanning }
+            val walk = walkBetween(from, stop.lat to stop.lon)
+            val near = shortWalk(walk.second)
+            val plan = if (near) null else tryPlan(appContext, allStops, stop, from)
+            val opts = plan?.options.orEmpty()
+            if (trips == null) travelWalk = preferWalk(opts.minOfOrNull { it.totalMin }, walk.second)
+            walkInfo = walk; walkOrigin = from; planFailed = plan == null && !near
+            trips = opts; directTrips = plan?.direct.orEmpty(); planning = false
+        }
+    }
 
-    LaunchedEffect(stop.id, refreshTick) {
+    LaunchedEffect(stop.id) {
         owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { while (true) {
-            loading = true
             var ok = true
             try {
                 val res = fetchBuses(appContext, stop.id)
@@ -553,7 +568,6 @@ fun StopDetail(
                 android.util.Log.w("VigoBus", "Fallo al consultar la parada ${stop.id}", e)
                 error = "Sin conexión. Reintentando…"
             }
-            loading = false
             delay(if (ok && !theoretical && !stale) 15_000 else 5_000)
         } }
     }
@@ -595,21 +609,7 @@ fun StopDetail(
                 if (from == null) {
                     onLocate()
                     android.widget.Toast.makeText(appContext, "Buscando tu ubicación… vuelve a pulsar en unos segundos", android.widget.Toast.LENGTH_LONG).show()
-                } else {
-                    planning = true; trips = null; directTrips = emptyList()
-                    walkInfo = walkBetween(from, stop.lat to stop.lon)
-                    walkOrigin = from
-                    val near = shortWalk(walkInfo?.second)
-                    scope.launch {
-                        val plan = if (near) null else try { planTrips(appContext, allStops, stop, from) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-                        val opts = plan?.options ?: emptyList()
-                        trips = opts
-                        directTrips = plan?.direct ?: emptyList()
-                        val bestBus = opts.minOfOrNull { it.totalMin }
-                        travelWalk = preferWalk(bestBus, walkInfo?.second)
-                        planning = false
-                    }
-                }
+                } else goTick++
             },
           )
           ActionPill("Mapa", primary = false, icon = { NavIcon(1, it, 19.dp) }, onClick = onShowMap)
@@ -632,7 +632,7 @@ fun StopDetail(
         trips?.let { opts ->
             TripResults(
                 opts, walkInfo, travelWalk, { travelWalk = it }, "Cómo llegar a esta parada",
-                "Ahora mismo no encuentro un bus que te lleve (busco paradas a menos de 900 m andando, con un transbordo como máximo).",
+                if (planFailed) ROUTE_FAILED else NO_ROUTE,
                 onWalk = { walkOrigin?.let(onShowWalk) ?: onShowMap() }, onTrip = onShowTrip,
             )
         }
@@ -714,7 +714,8 @@ fun TravelModeButton(walk: Boolean, minutes: Int?, selected: Boolean, onClick: (
     Column(
         Modifier.clip(RoundedCornerShape(9.dp))
             .background(if (selected) brandOr(Color(0xFF2F6FE0)) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = if (walk) "A pie" else "En bus" }
             .padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -778,11 +779,11 @@ fun NavIcon(kind: Int, tint: Color, iconSize: androidx.compose.ui.unit.Dp = 26.d
 @Composable
 fun TripResults(
     opts: List<TripOption>, walk: Pair<Int, Int>?, travelWalk: Boolean, onMode: (Boolean) -> Unit,
-    title: String, emptyText: String, extraMin: Int = 0, onWalk: () -> Unit, onTrip: (TripOption) -> Unit,
+    title: String, emptyText: String, onWalk: () -> Unit, onTrip: (TripOption) -> Unit,
 ) {
   Column {
             val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-            val bestBus = opts.minOfOrNull { it.totalMin + extraMin }
+            val bestBus = opts.minOfOrNull { it.totalMin }
             val onlyWalk = shortWalk(walk?.second)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(start = 4.dp), color = floatInk(), fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
@@ -819,7 +820,7 @@ fun TripResults(
                 Text(emptyText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
             } else {
                 opts.forEach { o ->
-                    val arrive = fmt.format(java.util.Date(System.currentTimeMillis() + (o.totalMin + extraMin) * 60_000L))
+                    val arrive = fmt.format(java.util.Date(System.currentTimeMillis() + o.totalMin * 60_000L))
                     Card(onClick = { onTrip(o) }, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = corner(24), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface)) {
                         Column(Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -827,7 +828,7 @@ fun TripResults(
                                 o.transfer?.let { t -> Text(" + ", fontWeight = FontWeight.Bold); LinePill(t.pattern.line) }
                                 Spacer(Modifier.width(10.dp))
                                 Text(if (o.transfer != null) "1 transbordo" else niceHeadsign(o.pattern.headsign), Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                Text(spanText(o.totalMin + extraMin), Modifier.padding(start = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text(spanText(o.totalMin), Modifier.padding(start = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             }
                             if (o.savedMin > 0) Text(
                                 "Esta parada está algo más lejos, pero llegas ${o.savedMin} min antes",
@@ -839,7 +840,7 @@ fun TripResults(
                             if (t == null) {
                                 Text("El ${o.pattern.line} sale en $live${o.busMin} min" +
                                     (if (o.target != null) " · bájate en la ${o.dest.id} y anda ${o.endWalkMin} min" else "") +
-                                    (if (extraMin > 0) " · luego $extraMin min a pie" else "") + " · llegas a las $arrive", Modifier.padding(top = 2.dp), fontWeight = FontWeight.Medium)
+                                    " · llegas a las $arrive", Modifier.padding(top = 2.dp), fontWeight = FontWeight.Medium)
                             } else {
                                 Text(
                                     "El ${o.pattern.line} en $live${o.busMin} min · cambia en la ${o.dest.id}" +
@@ -847,7 +848,7 @@ fun TripResults(
                                     Modifier.padding(top = 2.dp),
                                 )
                                 Text(
-                                    (if (t.target != null) "Bájate en la ${t.dest.id} y anda ${t.endWalkMin} min · " else "") + (if (extraMin > 0) "Luego $extraMin min a pie · " else "") + "Llegas a las $arrive (~${o.totalMin + extraMin} min)",
+                                    (if (t.target != null) "Bájate en la ${t.dest.id} y anda ${t.endWalkMin} min · " else "") + "Llegas a las $arrive (~${o.totalMin} min)",
                                     Modifier.padding(top = 2.dp), fontWeight = FontWeight.Medium,
                                 )
                             }
@@ -951,7 +952,7 @@ private fun StopHeader(stop: Stop, status: String, isFavorite: Boolean, showGrab
 @Composable
 private fun RoundGlass(label: String, bg: Color, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(bg).clickable(onClickLabel = label, onClick = onClick),
+        Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(bg).clickable(onClickLabel = label, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { content() }
 }

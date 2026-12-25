@@ -159,6 +159,23 @@ fun walkPath(context: Context, a: Pair<Double, Double>, b: Pair<Double, Double>)
     return try { g.path(a, b) } catch (e: Exception) { null } ?: listOf(a, b)
 }
 
+private val walks = java.util.concurrent.ConcurrentHashMap<Pair<Pair<Double, Double>, Pair<Double, Double>>, List<Pair<Double, Double>>>()
+
+fun ActiveRoute.walkLegs() = generateSequence(this) { it.second }.flatMap { r ->
+    listOfNotNull(r.walkFrom?.let { it to (r.stop.lat to r.stop.lon) }, r.walkTo?.let { to -> r.destStop?.let { (it.lat to it.lon) to to } })
+}.toList()
+
+fun readyWalk(a: Pair<Double, Double>, b: Pair<Double, Double>) = walks[a to b] ?: listOf(a, b)
+
+suspend fun prepareWalks(context: Context, r: ActiveRoute) {
+    val missing = r.walkLegs().filterNot { walks.containsKey(it) }
+    if (missing.isEmpty()) return
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        if (walks.size > 30) walks.clear()
+        for (leg in missing) walks[leg] = walkPath(context, leg.first, leg.second)
+    }
+}
+
 const val WALK_M_PER_MIN = 75.0
 const val WALK_DETOUR = 1.3
 private const val SHORT_WALK_MIN = 5

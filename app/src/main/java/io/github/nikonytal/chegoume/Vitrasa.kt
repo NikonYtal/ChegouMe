@@ -1,5 +1,7 @@
 package io.github.nikonytal.chegoume
 
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicInteger
 import android.content.Context
 import android.text.Html
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,7 @@ internal fun agedLive(r: BusResult, now: Long): BusResult? {
     val age = now - r.at
     if (age !in 0..LIVE_KEEP_MS) return null
     val passed = (age / 60_000).toInt()
-    val buses = r.buses.filter { it.minutes > 0 || passed == 0 }
+    val buses = r.buses.filter { it.minutes >= passed }
         .map { if (it.minutes == 0) it else it.copy(minutes = (it.minutes - passed).coerceAtLeast(1)) }
     return if (buses.isEmpty()) null else BusResult(buses, theoretical = false, at = r.at, stale = true)
 }
@@ -87,9 +89,10 @@ private fun download(stop: Int, post: Map<String, String>? = null): String {
     }
 }
 
-private fun fetchVitrasa(stop: Int): List<Bus>? {
+private fun fetchVitrasa(stop: Int, onFirst: (List<Bus>) -> Unit = {}): List<Bus>? {
     val first = download(stop)
     val buses = (parseVitrasa(first) ?: return null).toMutableList()
+    onFirst(buses.toList())
     val pages = Regex("__doPostBack\\('GridView1','Page\\$(\\d+)'\\)").findAll(first)
         .map { it.groupValues[1].toInt() }.toSortedSet()
     for (n in pages.take(MAX_PAGES - 1)) {
@@ -112,6 +115,8 @@ private fun fetchVitrasa(stop: Int): List<Bus>? {
 
 internal fun theoreticalBuses(context: Context, stop: Int, limit: Int = MAX_BUSES): List<Bus> = Schedule.buses(context, stop, limit)
 
+private const val MISSES_DOWN = 2
+private val misses = AtomicInteger()
 @Volatile private var liveDown = false
     set(v) { field = v; if (v) liveTimes.value = false }
 
@@ -155,16 +160,18 @@ private suspend fun fetchBusesAll(context: Context, stopId: Int): BusResult = wi
     if (liveDown) {
         probeLive(stopId)
     } else {
+        val first = AtomicReference<List<Bus>?>()
         live = try {
-            val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { fetchVitrasa(stopId)?.also { if (it.isNotEmpty()) { liveDown = false; keepLive(stopId, it, now) } } }
-            kotlinx.coroutines.withTimeoutOrNull(LIVE_TIMEOUT_MS) { job.await() }
+            val job = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { fetchVitrasa(stopId, first::set)?.also { if (it.isNotEmpty()) { liveDown = false; keepLive(stopId, it, now) } } }
+            kotlinx.coroutines.withTimeoutOrNull(LIVE_TIMEOUT_MS) { job.await() } ?: first.get()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             android.util.Log.w("VigoBus", "Vitrasa falló para la parada $stopId", e)
             null
         }
-        if (live == null) { liveDown = true; lastProbe = System.currentTimeMillis() }
+        if (live != null) misses.set(0)
+        else if (misses.incrementAndGet() >= MISSES_DOWN) { liveDown = true; lastProbe = System.currentTimeMillis() }
     }
     val kept = if (live.isNullOrEmpty()) lastLive[stopId]?.let { agedLive(it, System.currentTimeMillis()) } else null
     if (kept != null && (live == null || kept.buses.any { it.minutes > 1 })) {

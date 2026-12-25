@@ -318,7 +318,7 @@ private fun FavHill(i: Int, stop: Stop, t: FloatState, modifier: Modifier, onOpe
                     }
                 }
             }
-            if (w.theoretical && !list.isNullOrEmpty()) Text("Horario programado, no en directo", color = c, fontSize = 13.5.sp, fontFamily = Jakarta)
+            w.note?.takeIf { !list.isNullOrEmpty() }?.let { Text(it, color = c, fontSize = 13.5.sp, fontFamily = Jakarta) }
         }
     }
 }
@@ -395,7 +395,7 @@ fun RiaBubble(res: BusResult, onClick: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Text(b.line, color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
-                    RollText(if (b.minutes < 1 && !res.theoretical) "Ya" else (if (res.theoretical) "~" else "") + b.minutes, Modifier.widthIn(min = 25.dp)) { Text(it, color = ink, fontSize = 20.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1) }
+                    RollText(if (b.minutes < 1 && !res.rough) "Ya" else (if (res.rough) "~" else "") + b.minutes, Modifier.widthIn(min = 25.dp)) { Text(it, color = ink, fontSize = 20.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1) }
                 }
                 Canvas(Modifier.matchParentSize()) { dpScene { w, h -> wheel(17f, h - 9f, 6f, t.floatValue); wheel(w - 17f, h - 9f, 6f, t.floatValue) } }
             }

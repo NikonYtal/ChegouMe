@@ -1,5 +1,17 @@
 # Cambios
 
+## 1.3.5 · 25 de diciembre de 2026
+
+- **Rutas a un punto del mapa.** Se elige la parada que mejor te deja en ese punto y se cuenta bien lo que andas al bajar.
+- **Rutas al día.** Se recalculan solas cada minuto y cuando te mueves.
+- **Más buses.** Si tu línea no sale entre los próximos de la parada, se busca en el horario.
+- **Tiempos más fiables.** Los buses que ya pasaron desaparecen, se avisa cuando el dato no es reciente y una respuesta lenta ya no deja toda la app sin directo.
+- **Girar el móvil.** Ya no se pierde la ruta al girarlo ni al cambiar a modo oscuro.
+- **Mensajes claros.** Se distingue entre no encontrar bus, un fallo al calcular y no encontrar tu ubicación.
+- **Menos batería.** El GPS y la brújula trabajan menos cuando no miras el mapa.
+- **Créditos del mapa.** OpenStreetMap, OpenMapTiles y OpenFreeMap aparecen en el propio mapa.
+- **Accesibilidad.** Más botones con nombre para los lectores de pantalla.
+
 ## 1.3.4 · 25 de diciembre de 2026
 
 - **Bocadillo nuevo en el Clásico.** Los tiempos del mapa siguen ahora el estilo de la app: los 2 próximos buses en una línea hacia la parada, más cerca cuanto menos les falta.
