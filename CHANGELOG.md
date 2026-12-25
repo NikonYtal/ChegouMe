@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.3 · 25 de diciembre de 2026
+
+- **Tres diseños para elegir.** En Ajustes, en «Diseño», puedes cambiar entre Clásico, Billete y Ría.
+- **Billete.** Las paradas y los buses son tickets que se rompen al tocarlos.
+- **Ría.** Cada parada favorita es un monte con sus buses acercándose. Al tocar un bus ves su recorrido parada a parada, y en «Mapa 3D» el bus lleva el color y el número de su línea.
+- **Marca de tu parada.** Ya no desaparece del mapa al cambiar de pestaña con una ruta abierta.
+
 ## 1.2 · 25 de diciembre de 2026
 
 - **Horarios que se renuevan solos.** El horario programado, que se usa cuando Vitrasa no responde, se descarga cada semana sin tener que actualizar la app.

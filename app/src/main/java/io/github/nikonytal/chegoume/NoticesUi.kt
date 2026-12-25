@@ -255,7 +255,7 @@ private fun NoticeRow(n: Notice, index: Int, now: Long, ink: Color, muted: Color
                 if (n.detail.isNotEmpty()) Text(n.detail, color = ink, fontSize = 14.sp, lineHeight = 20.sp)
                 Text("Fuente: ${n.source}", Modifier.padding(top = 6.dp), color = muted, fontSize = 12.sp)
                 if (n.lat != null) Box(
-                    Modifier.padding(top = 10.dp).height(48.dp).clip(CircleShape).background(Color(0xFF2360E0)).clickable { onShow(n) }.padding(horizontal = 18.dp),
+                    Modifier.padding(top = 10.dp).height(48.dp).clip(CircleShape).background(brandOr(Color(0xFF2360E0))).clickable { onShow(n) }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text("Ver en el mapa", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }

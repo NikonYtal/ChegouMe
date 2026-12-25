@@ -69,9 +69,17 @@ private val BAR_GAP = 10.dp
 
 @Composable fun isDark() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-@Composable fun floatColor() = if (isDark()) Color(0xFF111A33) else Color.White
-@Composable fun floatInk() = if (isDark()) Color(0xFFF2F5FB) else Color(0xFF131A2B)
-@Composable fun floatAccent() = if (isDark()) Color(0xFF7FA8FF) else Color(0xFF2360CC)
+@Composable fun floatColor() = when (design) {
+    Design.Classic -> if (isDark()) Color(0xFF111A33) else Color.White
+    Design.Billete -> if (LocalNight.current) Color(0xFF0D3F47) else TEAL_DEEP
+    Design.Ria -> if (isDark()) Color(0xFF17353F) else Color.White
+}
+@Composable fun floatInk() = if (isDark()) Color(0xFFF2F5FB) else if (design == Design.Ria) Color(0xFF16323B) else Color(0xFF131A2B)
+@Composable fun floatAccent() = when (design) {
+    Design.Classic -> if (isDark()) Color(0xFF7FA8FF) else Color(0xFF2360CC)
+    Design.Billete -> Color(0xFF8FD3F5)
+    Design.Ria -> if (isDark()) Color(0xFF7CC7E0) else Color(0xFF186E8D)
+}
 
 @Composable
 fun barZone(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BAR_GAP + BAR_HEIGHT
@@ -89,6 +97,7 @@ val JakartaBold = if (android.os.Build.VERSION.SDK_INT >= 26) FontFamily(
 
 @Composable
 fun FloatingBar(labels: List<String>, current: Int, enabled: Boolean, backdrop: Backdrop?, modifier: Modifier = Modifier, follow: () -> Float = { Float.NaN }, onSelect: (Int) -> Unit) {
+    if (design != Design.Classic) { DesignBar(labels, current, enabled, modifier, follow, onSelect); return }
     val muted = if (isDark()) Color(0xFFB4BEDA) else Color(0xFF4A5674)
     val calm = Motion.calm(androidx.compose.ui.platform.LocalContext.current)
     val left = remember { Animatable(current.toFloat()) }

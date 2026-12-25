@@ -93,6 +93,8 @@ object Motion {
     var badgeFrom: Rect? = null
     var badgeTo by mutableStateOf<Rect?>(null)
 
+    var shown by mutableIntStateOf(2)
+
     val shake = mutableIntStateOf(0)
 
     private var calmSeen = false; private var calmAt = 0L; private var calmVersion = -1
@@ -239,9 +241,9 @@ fun NowText(color: Color, style: TextStyle) {
 
 @Composable
 fun LinePill(line: String, modifier: Modifier = Modifier) = Box(
-    modifier.height(30.dp).widthIn(min = 48.dp).clip(CircleShape).background(colorFor(line)).padding(horizontal = 10.dp),
+    modifier.height(30.dp).widthIn(min = 48.dp).clip(if (design == Design.Classic) CircleShape else corner(9)).background(colorFor(line)).padding(horizontal = 10.dp),
     contentAlignment = Alignment.Center,
-) { Text(line, color = Color(0xFF17181C), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+) { Text(line, color = inkOn(colorFor(line)), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 
 @Composable
 fun FlyingBadge() {

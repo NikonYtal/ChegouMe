@@ -91,6 +91,8 @@ fun splitName(name: String): Pair<String, String?> {
 
 @Composable
 fun FavoritesTab(page: Int, stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap: (Stop) -> Unit, onRemove: (Stop) -> Unit, onAdd: () -> Unit) {
+    if (design == Design.Billete) { BilleteFavorites(stops, onOpen, onShowMap, onRemove, onAdd); return }
+    if (design == Design.Ria) { RiaFavorites(page, stops, onOpen, onShowMap, onRemove, onAdd); return }
     val context = LocalContext.current
     remember(stops) { StreetPhotos.share(context, stops.map { it.id }) }
     LazyColumn(
@@ -131,27 +133,10 @@ private fun AddStop(text: String, modifier: Modifier, onClick: () -> Unit) {
 
 @Composable
 private fun FavoriteCard(stop: Stop, rows: Int, modifier: Modifier, onOpen: () -> Unit, onShowMap: () -> Unit, onRemove: () -> Unit) {
-    var keep by remember(stop.id) { mutableStateOf(true) }
-    val remove by rememberUpdatedState(onRemove)
-    LaunchedEffect(keep) { if (!keep) { delay(650); remove() } }
-    var buses by remember(stop.id) { mutableStateOf<List<Bus>?>(null) }
+    var keep by rememberKeep(stop.id, onRemove)
     val appContext = LocalContext.current.applicationContext
-    var failed by remember(stop.id) { mutableStateOf(false) }
-    var theoretical by remember(stop.id) { mutableStateOf(false) }
-    var stale by remember(stop.id) { mutableStateOf(false) }
-    LaunchedEffect(stop.id) {
-        while (true) {
-            try {
-                val res = fetchBuses(appContext, stop.id)
-                buses = res.buses; theoretical = res.theoretical; stale = res.stale; failed = false
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed = true
-            }
-            delay(if (failed || stale) 5_000 else 30_000)
-        }
-    }
+    val live = watchStop(stop.id)
+    val buses = live.buses; val failed = live.failed; val theoretical = live.theoretical
     val shape = RoundedCornerShape(28.dp)
     val (street, detail) = remember(stop.id) { splitName(stop.name) }
     Column(modifier.fillMaxWidth().shadow(if (isDark()) 0.dp else 6.dp, shape).clip(shape).background(cardColor()).clickable(onClickLabel = "Abrir la parada", onClick = onOpen)) {

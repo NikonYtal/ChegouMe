@@ -92,11 +92,15 @@ private val SAVERS = listOf("Auto", "On", "Off")
 
 var creditsOpen by mutableStateOf(false)
 
-@Composable fun cardColor() = if (isDark()) Color(0xFF151E38) else Color.White
-@Composable fun mutedInk() = if (isDark()) Color(0xFFAAB5D2) else Color(0xFF54607D)
+@Composable fun cardColor() = if (design != Design.Classic) floatColor() else if (isDark()) Color(0xFF151E38) else Color.White
+@Composable fun mutedInk() = when (design) {
+    Design.Classic -> if (isDark()) Color(0xFFAAB5D2) else Color(0xFF54607D)
+    Design.Billete -> Color(0xFFCFE5E6)
+    Design.Ria -> if (isDark()) Color(0xFFB9CFD3) else Color(0xFF45616A)
+}
 
 @Composable
-fun SettingsScreen(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMode) -> Unit) {
+fun SettingsScreen(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMode) -> Unit, onDesign: (Design) -> Unit) {
     BackHandler(enabled = active && creditsOpen) { creditsOpen = false }
     AnimatedContent(
         creditsOpen, Modifier.fillMaxSize().fastFrames(), label = "ajustes",
@@ -105,19 +109,21 @@ fun SettingsScreen(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeM
             (fadeIn(tween(220)) + slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { dir * it / 8 }) togetherWith
                 (fadeOut(tween(140)) + slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -dir * it / 8 })
         },
-    ) { credits -> if (credits) Credits() else Main(themeMode, onThemeChange) }
+    ) { credits -> if (credits) Credits() else Main(themeMode, active, onThemeChange, onDesign) }
 }
 
 @Composable
-private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
+private fun Main(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMode) -> Unit, onDesign: (Design) -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("ajustes", Context.MODE_PRIVATE) }
     var saver by remember { mutableStateOf(prefs.getString("ahorro", "Auto") ?: "Auto") }
     val ink = floatInk(); val muted = mutedInk()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().then(if (design == Design.Ria) Modifier.riaBack(sceneClock(active)) else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Ajustes", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = ink, fontSize = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
 
-        Box(Modifier.cascade(0, 0).fillMaxWidth().height(206.dp).shadow(if (isDark()) 0.dp else 6.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(cardColor())) {
+        DesignPicker(Modifier.padding(top = if (design == Design.Ria) 116.dp else 2.dp).cascade(0, 0), onDesign)
+
+        Box(Modifier.cascade(0, 1).fillMaxWidth().height(206.dp).shadow(if (isDark()) 0.dp else 6.dp, corner(28)).clip(corner(28)).background(cardColor())) {
             ThemePreview(themeMode, Modifier.fillMaxSize())
             Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(0f to cardColor().copy(alpha = 0.94f), 0.5f to cardColor().copy(alpha = 0.78f), 1f to cardColor().copy(alpha = 0f))))
             Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -128,14 +134,14 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                 )
                 Spacer(Modifier.weight(1f))
                 Segments(
-                    listOf("Auto", "Claro", "Oscuro"), THEMES.indexOf(themeMode), track = cardColor(), thumb = Color(0xFF2A68DC), on = Color.White, off = muted, raised = true,
+                    listOf("Auto", "Claro", "Oscuro"), THEMES.indexOf(themeMode), track = cardColor(), thumb = brandOr(Color(0xFF2A68DC)), on = Color.White, off = muted, raised = true,
                     icon = { i, tint, chosen -> ThemeIcon(i, tint, chosen) },
                 ) { onThemeChange(THEMES[it]) }
             }
         }
 
         val green by animateColorAsState(if (saver == "Off") Color(0xFF56617C) else Color(0xFF17774A), tween(320), label = "ahorro")
-        Column(Modifier.cascade(0, 1).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(green).padding(16.dp)) {
+        Column(Modifier.cascade(0, 2).fillMaxWidth().clip(corner(28)).background(green).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val tip = remember { Animatable(0f) }
                 val first = remember { booleanArrayOf(true) }
@@ -160,23 +166,23 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         }
 
         Row(
-            Modifier.cascade(0, 2).fillMaxWidth().heightIn(min = 74.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF2358C4)).padding(16.dp),
+            Modifier.cascade(0, 3).fillMaxWidth().heightIn(min = 74.dp).clip(corner(24)).background(if (design == Design.Classic) Color(0xFF2358C4) else cardColor()).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBox(I_CLOCK, Color(0x2BFFFFFF), 42)
+            IconBox(I_CLOCK, if (design == Design.Classic) Color(0x2BFFFFFF) else brandOr(Color.White), 42)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Horarios guardados", color = Color(0xFFE2EBFF), fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
-                Text(Schedule.label, color = Color.White, fontSize = 17.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                Text("Horarios guardados", color = if (design == Design.Classic) Color(0xFFE2EBFF) else muted, fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
+                Text(Schedule.label, color = if (design == Design.Classic) Color.White else ink, fontSize = 17.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
             }
-            Text("Para cuando\nno hay conexión", color = Color(0xFFE2EBFF), fontSize = 12.sp, lineHeight = 16.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            Text("Para cuando\nno hay conexión", color = if (design == Design.Classic) Color(0xFFE2EBFF) else muted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
 
         Row(
-            Modifier.cascade(0, 3).fillMaxWidth().heightIn(min = 68.dp).clip(RoundedCornerShape(24.dp)).background(cardColor()).clickable { creditsOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.cascade(0, 4).fillMaxWidth().heightIn(min = 68.dp).clip(corner(24)).background(cardColor()).clickable { creditsOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBox(I_DATA, Color(0xFF6A5AE0), 42)
+            IconBox(I_DATA, brandOr(Color(0xFF6A5AE0)), 42)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Datos y licencias", color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
@@ -190,7 +196,7 @@ private fun Main(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
 
 @Composable
 private fun IconBox(icon: String, bg: Color, size: Int, iconModifier: Modifier = Modifier) =
-    Box(Modifier.size(size.dp).background(bg, RoundedCornerShape((size / 3).dp)), contentAlignment = Alignment.Center) { Box(iconModifier) { PathIcon(icon, Color.White, 23.dp) } }
+    Box(Modifier.size(size.dp).background(bg, corner(size / 3)), contentAlignment = Alignment.Center) { Box(iconModifier) { PathIcon(icon, Color.White, 23.dp) } }
 
 @Composable
 private fun Segments(
@@ -198,15 +204,15 @@ private fun Segments(
     icon: (@Composable (Int, Color, Boolean) -> Unit)? = null, onSelect: (Int) -> Unit,
 ) {
     val pos = animateFloatAsState(current.toFloat(), spring(0.78f, 420f), label = "opción")
-    val shape = RoundedCornerShape(17.dp)
+    val shape = corner(17)
     BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp).then(if (raised) Modifier.shadow(6.dp, shape) else Modifier).background(track, shape).padding(4.dp)) {
         val w = maxWidth / labels.size
-        Box(Modifier.width(w).fillMaxHeight().fastFrames().graphicsLayer { translationX = pos.value * w.toPx() }.background(thumb, RoundedCornerShape(13.dp)))
+        Box(Modifier.width(w).fillMaxHeight().fastFrames().graphicsLayer { translationX = pos.value * w.toPx() }.background(thumb, corner(13)))
         Row(Modifier.fillMaxSize()) {
             labels.forEachIndexed { i, label ->
                 val tint by animateColorAsState(if (i == current) on else off, tween(200), label = "texto")
                 Row(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(13.dp)).selectable(i == current, role = Role.RadioButton) { if (i != current) onSelect(i) },
+                    Modifier.weight(1f).fillMaxHeight().clip(corner(13)).selectable(i == current, role = Role.RadioButton) { if (i != current) onSelect(i) },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (icon != null) { icon(i, tint, i == current); Spacer(Modifier.width(7.dp)) }
@@ -303,7 +309,7 @@ private fun Credits() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Datos y licencias", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = ink, fontSize = 28.sp, lineHeight = 34.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
-            for ((title, text) in CREDITS) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cardColor()).padding(16.dp)) {
+            for ((title, text) in CREDITS) Column(Modifier.fillMaxWidth().clip(corner(24)).background(cardColor()).padding(16.dp)) {
                 Text(title, color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
                 Text(text, Modifier.padding(top = 4.dp), color = muted, fontSize = 14.sp, lineHeight = 20.sp)
             }
@@ -311,7 +317,7 @@ private fun Credits() {
             BarSpacer()
         }
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = barZone() + 12.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(Color(0xFF2A68DC))
+            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = barZone() + 12.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(brandOr(Color(0xFF2A68DC)))
                 .clickable { creditsOpen = false }.height(52.dp).padding(horizontal = 26.dp),
             contentAlignment = Alignment.Center,
         ) { Text("Volver", color = Color.White, fontSize = 15.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold) }

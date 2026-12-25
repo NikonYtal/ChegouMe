@@ -52,11 +52,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable fun accent() = if (isDark()) Color(0xFF8DB2FF) else Color(0xFF2F6FE0)
+@Composable fun accent() = if (design != Design.Classic) floatAccent() else if (isDark()) Color(0xFF8DB2FF) else Color(0xFF2F6FE0)
 
 @Composable
 fun Modifier.appCard(radius: Int = 28): Modifier {
-    val s = RoundedCornerShape(radius.dp)
+    val s = corner(radius)
     return shadow(if (isDark()) 0.dp else 6.dp, s).clip(s).background(cardColor())
 }
 
@@ -86,7 +86,7 @@ fun IconTap(icon: String, label: String, tint: Color, size: Int = 18, modifier: 
     modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = label, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center,
 ) { PathIcon(icon, tint, size.dp) }
 
-private fun metersText(m: Int) = if (m >= 1000) "%.1f km".format(m / 1000.0) else "$m m"
+fun metersText(m: Int) = if (m >= 1000) "%.1f km".format(m / 1000.0) else "$m m"
 
 @Composable
 fun StopRow(stop: Stop, from: Pair<Double, Double>?, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -98,8 +98,8 @@ fun StopRow(stop: Stop, from: Pair<Double, Double>?, modifier: Modifier = Modifi
             if (stop.lines.isNotEmpty()) Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val show = if (stop.lines.size <= 6) stop.lines else stop.lines.take(5)
                 show.forEach { l ->
-                    Box(Modifier.height(21.dp).clip(CircleShape).background(colorFor(l)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(l, color = Color(0xFF17181C), fontSize = 11.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(Modifier.height(21.dp).clip(if (design == Design.Billete) corner(4) else CircleShape).background(colorFor(l)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(l, color = inkOn(colorFor(l)), fontSize = 11.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 if (show.size < stop.lines.size) Text("+${stop.lines.size - show.size}", color = mutedInk(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -130,6 +130,7 @@ fun StopSearch(stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -
     val state = rememberLazyListState()
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) fm.clearFocus() }
     LaunchedEffect(query) { state.scrollToItem(0) }
+    val t = sceneClock(design == Design.Ria && Motion.shown == 3)
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 10.dp).fillMaxWidth().height(56.dp).appCard()
@@ -141,11 +142,13 @@ fun StopSearch(stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -
             PlainField(query, "Calle, nombre o código", Modifier.weight(1f), focus) { query = it }
             if (query.isNotEmpty()) IconTap(ICON_X, "Borrar", mutedInk(), 16) { query = ""; focus.requestFocus() }
         }
-        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = barZone() + 14.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = (if (design == Design.Ria) 0.dp else if (design == Design.Billete) 18.dp else 16.dp).let { PaddingValues(start = it, end = it, bottom = barZone() + if (design == Design.Ria) 0.dp else 14.dp) }) {
             if (list.isNotEmpty()) item(key = "t") {
-                SectionTitle(if (blank) "Cerca de ti" else if (list.size == 60) "Más de 60 paradas" else if (list.size == 1) "1 parada" else "${list.size} paradas", Modifier.padding(bottom = 10.dp))
+                SectionTitle(if (blank) "Cerca de ti" else if (list.size == 60) "Más de 60 paradas" else if (list.size == 1) "1 parada" else "${list.size} paradas", Modifier.padding(start = if (design == Design.Ria) 16.dp else 0.dp, bottom = 10.dp))
             }
             itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
+                if (design == Design.Billete) { Box(Modifier.padding(bottom = 12.dp)) { StopTicket(i, s, from) { onSelect(s) } }; return@itemsIndexed }
+                if (design == Design.Ria) { StopHill(i, s, from, t, live = blank && i < 4) { onSelect(s) }; return@itemsIndexed }
                 val top = if (i == 0) 28.dp else 0.dp; val bottom = if (i == list.lastIndex) 28.dp else 0.dp
                 Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(cardColor())) {
                     if (i > 0) RowLine()
@@ -154,7 +157,7 @@ fun StopSearch(stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -
             }
             if (list.isEmpty()) item(key = "nada") {
                 if (blank) Row(
-                    Modifier.padding(top = 6.dp).fillMaxWidth().appCard().clickable(onClick = onLocate).padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.padding(horizontal = if (design == Design.Ria) 16.dp else 0.dp).padding(top = 6.dp).fillMaxWidth().appCard().clickable(onClick = onLocate).padding(18.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PathIcon(ICON_ME, accent(), 22.dp)
                     Spacer(Modifier.width(14.dp))
@@ -162,7 +165,7 @@ fun StopSearch(stops: List<Stop>, userLoc: Pair<Double, Double>?, onLocate: () -
                         Text("Ver las paradas cercanas", color = floatInk(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text("Usa tu ubicación", color = mutedInk(), fontSize = 13.sp)
                     }
-                } else Text("No hay paradas con ese nombre o código.", Modifier.padding(horizontal = 4.dp, vertical = 12.dp), color = mutedInk(), fontSize = 16.sp)
+                } else Text("No hay paradas con ese nombre o código.", Modifier.padding(horizontal = if (design == Design.Ria) 20.dp else 4.dp, vertical = 12.dp), color = mutedInk(), fontSize = 16.sp)
             }
         }
     }

@@ -117,6 +117,10 @@ class Settings(context: Context) {
     var themeMode: ThemeMode
         get() = ThemeMode.entries.firstOrNull { it.name == prefs.getString("tema", null) } ?: ThemeMode.System
         set(value) = prefs.edit().putString("tema", value.name).apply()
+
+    var look: Design
+        get() = Design.entries.firstOrNull { it.name == prefs.getString("diseno", null) } ?: Design.Classic
+        set(value) = prefs.edit().putString("diseno", value.name).apply()
 }
 
 class RoutePattern(val line: String, val headsign: String, val pts: List<Triple<Double, Double, Int>>, val stops: List<Pair<Int, Int>>)

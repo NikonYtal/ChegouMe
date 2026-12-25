@@ -12,6 +12,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import androidx.compose.ui.graphics.toArgb
 
 const val BUS_HEADINGS = 36
 
@@ -23,7 +24,12 @@ private const val BUS_LIFT = 4f
 
 private class Pt(val x: Float, val y: Float)
 
-fun busSprite(bucket: Int, density: Float, braking: Boolean = false): Bitmap {
+fun busSprite(bucket: Int, density: Float, braking: Boolean = false, line: String? = null): Bitmap {
+    if (line != null) return riaBus(bucket, density, braking, line)
+    return drawBus(bucket, density, braking, Color.rgb(245, 124, 0), BUS_W, BUS_L, BUS_H, 4.6f)
+}
+
+private fun drawBus(bucket: Int, density: Float, braking: Boolean, paint: Int, wide: Float, long: Float, high: Float, wheel: Float): Bitmap {
     val size = (84 * density).toInt()
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
@@ -85,18 +91,17 @@ fun busSprite(bucket: Int, density: Float, braking: Boolean = false): Bitmap {
         quad(pt(0, 0f, h), pt(1, 0f, h), pt(2, 0f, h), pt(3, 0f, h), shade(color, 1.12f))
     }
 
-    val orange = Color.rgb(245, 124, 0)
     val tyre = Color.rgb(21, 24, 27)
-    box(0f, 0f, BUS_W, BUS_L, BUS_H, BUS_LIFT, orange, true, true)
-    val r = 4.6f
+    box(0f, 0f, wide, long, high, BUS_LIFT, paint, true, true)
+    val r = wheel
     for (v in floatArrayOf(-1f, 1f)) {
         if (world(0f, v).y <= 0.05f) continue
-        for (u in floatArrayOf(-15f, 15f)) {
+        for (u in floatArrayOf(-long * 0.3f, long * 0.3f)) {
             for ((rad, col) in listOf(r to tyre, r * 0.45f to Color.rgb(120, 126, 132))) {
                 val path = Path()
                 for (s in 0 until 20) {
                     val phi = (2 * PI * s / 20).toFloat()
-                    val w = world(u + rad * cos(phi), v * (BUS_W / 2 + 0.6f))
+                    val w = world(u + rad * cos(phi), v * (wide / 2 + 0.6f))
                     val q = proj(w.x, w.y, r + rad * sin(phi))
                     if (s == 0) path.moveTo(q.x, q.y) else path.lineTo(q.x, q.y)
                 }
@@ -105,6 +110,23 @@ fun busSprite(bucket: Int, density: Float, braking: Boolean = false): Bitmap {
         }
     }
     return bmp
+}
+
+private fun riaBus(bucket: Int, density: Float, braking: Boolean, line: String): Bitmap {
+    val color = colorFor(line)
+    val body = drawBus(bucket, density, braking, color.toArgb(), 25f, 47f, 19f, 6.2f)
+    val out = Bitmap.createBitmap(body.width, body.height, Bitmap.Config.ARGB_8888)
+    val c = Canvas(out); val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val solid = Bitmap.createBitmap(body.width, body.height, Bitmap.Config.ARGB_8888)
+    Canvas(solid).drawBitmap(body, 0f, 0f, Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 4f, -600f)) })
+    for (i in 0 until 16) { val a = i * PI / 8; c.drawBitmap(solid, (cos(a) * 2.1 * density).toFloat(), (sin(a) * 2.1 * density).toFloat(), p) }
+    c.drawBitmap(body, 0f, 0f, p)
+    p.typeface = android.graphics.Typeface.DEFAULT_BOLD; p.textAlign = Paint.Align.CENTER
+    p.textSize = (if (line.length > 3) 8.5f else if (line.length == 3) 10f else 12.5f) * density; p.color = inkOn(color).toArgb()
+    val k = density * 0.95f; val roof = body.height / 2f + 6 * density - (19f + BUS_LIFT) * k * 0.9f
+    c.drawText(line, body.width / 2f, roof + p.textSize * 0.36f, p)
+    solid.recycle(); body.recycle()
+    return out
 }
 
 val liteVersion = androidx.compose.runtime.mutableIntStateOf(0)

@@ -134,13 +134,14 @@ class MainActivity : ComponentActivity() {
         val stops = loadStops(this)
         val favorites = Favorites(this)
         val settings = Settings(this)
+        design = settings.look
         val startDark = when (settings.themeMode) {
             ThemeMode.System -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
             ThemeMode.Light -> false
             ThemeMode.Dark -> true
         }
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (startDark) 0xFF0A1122.toInt() else 0xFFF5F7FB.toInt()))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(groundInt(startDark)))
         setContent(parent = ownSpeedRecomposer()) {
             LaunchedEffect(liteVersion.intValue) { applyRefreshRate() }
             var mode by remember { mutableStateOf(settings.themeMode) }
@@ -150,19 +151,22 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Dark -> true
             }
             val view = LocalView.current
+            val look = design
             SideEffect {
                 val c = WindowCompat.getInsetsController(window, view)
-                c.isAppearanceLightStatusBars = !dark
-                c.isAppearanceLightNavigationBars = !dark
+                val pale = !dark && look != Design.Billete
+                c.isAppearanceLightStatusBars = pale
+                c.isAppearanceLightNavigationBars = pale
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(groundInt(dark)))
             }
             MyApplicationTheme(darkTheme = dark) {
                 val shift = remember { ThemeShift() }
                 val system = isSystemInDarkTheme()
                 Box {
-                    VigoBusApp(stops, favorites, mode) { m ->
+                    VigoBusApp(stops, favorites, mode, { m ->
                         val next = when (m) { ThemeMode.System -> system; ThemeMode.Light -> false; ThemeMode.Dark -> true }
                         shift.run(window, next != dark) { mode = m; settings.themeMode = m }
-                    }
+                    }) { d -> shift.run(window, true) { design = d; settings.look = d } }
                     Splash()
                     shift.Overlay()
                 }
@@ -184,7 +188,7 @@ private fun ComponentActivity.applyRefreshRate() {
 private enum class Tab(val label: String) { Settings("Ajustes"), Favs("Favoritos"), Map("Mapa"), Stops("Paradas") }
 
 @Composable
-fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
+fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit, onDesign: (Design) -> Unit) {
     val stopSaver = remember(stops) {
         Saver<Stop?, Int>(
             save = { it?.id },
@@ -220,7 +224,8 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
         if (r == null) {
             android.widget.Toast.makeText(appContext, "No tengo el recorrido de la línea ${bus.line}", android.widget.Toast.LENGTH_SHORT).show()
         } else {
-            Motion.badgeFrom?.let { if (!Motion.calm(appContext)) Motion.flight = Motion.Flight(bus.line, it) }
+            Motion.badgeFrom?.let { if (!Motion.calm(appContext) && design != Design.Billete) Motion.flight = Motion.Flight(bus.line, it) }
+            RouteLive.full = false
             focusManager.clearFocus(); route = r; mapFocus = stop; selected = null; tab = Tab.Map }
     }
     val showOnMap: (Stop) -> Unit = { stop -> focusManager.clearFocus(); mapFocus = stop; selected = null; tab = Tab.Map }
@@ -283,6 +288,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
     val showTrip: (TripOption, Pair<Double, Double>?) -> Unit = { o, endPt ->
         closeSheet()
         focusManager.clearFocus()
+        RouteLive.full = design == Design.Ria
         route = ActiveRoute(
             o.pattern, o.board, o.boardDist, o.dest, o.destDist, o.from,
             second = o.transfer?.let { t ->
@@ -303,7 +309,8 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
         tab = Tab.Map
     }
     BackHandler(enabled = MapPick.label != null) { MapPick.cancel() }
-    LaunchedEffect(tab, selected) { Motion.mapShown = tab == Tab.Map && selected == null }
+    LaunchedEffect(tab, selected) { Motion.mapShown = tab == Tab.Map && selected == null; Motion.shown = if (selected != null) -1 else tab.ordinal }
+    LaunchedEffect(tab) { Tear.forget() }
     LaunchedEffect(tab) { if (tab != Tab.Map) { Notices.open = false; Notices.card = null } }
     LaunchedEffect(tab) { if (tab != Tab.Map && MapPick.label != null) MapPick.clear() }
     val detailPane: @Composable (Stop, () -> Unit) -> Unit = { st, back ->
@@ -407,7 +414,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
                         onAdd = { Motion.enter(Tab.Stops.ordinal); tab = Tab.Stops },
                     )
                     } 
-                    Tab.Settings -> Box(Modifier.padding(top = head)) { SettingsScreen(themeMode, tab == Tab.Settings && selected == null, onThemeChange) }
+                    Tab.Settings -> Box(Modifier.padding(top = head)) { SettingsScreen(themeMode, tab == Tab.Settings && selected == null, onThemeChange, onDesign) }
                 }
               }
             }
@@ -417,9 +424,10 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
             if (current != null) {
                 var shown by remember(current.id) { mutableStateOf(false) }
                 LaunchedEffect(current.id) { shown = true }
-                val enter by animateFloatAsState(if (shown && selected != null) 1f else 0f, tween(if (selected != null) 240 else 190, easing = FastOutSlowInEasing), label = "detail")
+                LaunchedEffect(selected) { if (selected == null) Tear.undo(current.id) }
+                val enter by animateFloatAsState(if (shown && selected != null) 1f else 0f, tween(if (design == Design.Ria && selected != null) 420 else if (selected != null) 240 else 190, easing = FastOutSlowInEasing), label = "detail")
                 Surface(
-                    Modifier.fillMaxSize().fastFrames().graphicsLayer { alpha = enter; translationY = -(1f - enter) * 48.dp.toPx() },
+                    Modifier.fillMaxSize().fastFrames().graphicsLayer { alpha = if (design == Design.Ria) (enter * 2.5f).coerceAtMost(1f) else enter; translationY = (1f - enter) * (if (design == Design.Classic) -48.dp.toPx() else if (design == Design.Ria) size.height * 0.45f else 0f) },
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     Box(Modifier.padding(top = head)) { detailPane(current) { selected = null } }
@@ -465,6 +473,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
                 }
         }
     }
+    if (design == Design.Billete) TearLayer()
     Row(Modifier.align(Alignment.TopStart)) {
         TopPill(backdrop)
         QrButton(barTab == Tab.Stops.ordinal && selected == null, backdrop) { focusManager.clearFocus(); scanning = true }
@@ -478,7 +487,7 @@ fun VigoBusApp(stops: List<Stop>, favorites: Favorites, themeMode: ThemeMode, on
     ) { i ->
         val t = Tab.entries[i]
         focusManager.clearFocus()
-        if (t != tab) { Motion.enter(t.ordinal); tab = t; selected = null; mapFocus = null }
+        if (t != tab) { Motion.enter(t.ordinal); tab = t; selected = null; if (route == null) mapFocus = null }
         else if (pager.isScrollInProgress && navAnim == 0) scope.launch { pager.animateScrollToPage(t.ordinal) }
         else { selected = null; creditsOpen = false }
     }
@@ -512,6 +521,7 @@ fun Modifier.fadeWithSheet(dx: Float = 0f, dy: Float = 0f): Modifier = this.grap
 }
 
 fun colorFor(line: String): Color {
+    if (design != Design.Classic) officialColor(line)?.let { return it }
     val hue = ((line.hashCode() and 0x7fffffff) * 137.508f) % 360f
     return Color.hsv(hue, 0.35f, 0.95f)
 }
@@ -584,8 +594,13 @@ fun StopDetail(
         stale -> "Último dato" + (updatedAt?.let { " · $it" } ?: "")
         else -> "En directo" + (updatedAt?.let { " · $it" } ?: "")
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-      StopHeader(stop, status, isFavorite, showGrabber, onToggleFavorite, onBack) { openStreetView(viewContext, stop) }
+    val street = { openStreetView(viewContext, stop) }
+    Column(Modifier.fillMaxSize().then(if (design == Design.Ria) Modifier.background(cardColor()) else Modifier).verticalScroll(rememberScrollState())) {
+      when (design) {
+          Design.Classic -> StopHeader(stop, status, isFavorite, showGrabber, onToggleFavorite, onBack, street)
+          Design.Billete -> BilleteHeader(stop, status, isFavorite, showGrabber, onToggleFavorite, onBack, street)
+          Design.Ria -> RiaHeader(stop, status, buses.orEmpty(), isFavorite, showGrabber, onToggleFavorite, onBack, street)
+      }
       Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 20.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           ActionPill(
@@ -668,7 +683,13 @@ fun StopDetail(
                 list != null && list.isEmpty() -> Text("No hay buses previstos ahora mismo.")
                 list != null -> {
                     val groups = remember(list) { list.sortedBy { it.minutes }.groupBy { it.line to it.route }.values.toList() }
-                    Surface(shape = RoundedCornerShape(22.dp), color = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth()) {
+                    if (design == Design.Billete) Column {
+                        groups.forEachIndexed { index, g ->
+                            val bus = g.first()
+                            val fromHere = directTrips.filter { isOnPattern(appContext, stop.id, bus, it.pattern) }.minByOrNull { it.totalMin }
+                            androidx.compose.runtime.key(bus.line, bus.route) { BusTicket(stop.id, index, bus, g.getOrNull(1), theoretical, alerts[bus.line to bus.route].orEmpty(), { onShowRoute(bus) }, fromHere?.let { t -> { onShowTrip(t) } }) }
+                        }
+                    } else Surface(shape = RoundedCornerShape(22.dp), color = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 2.dp)) {
                             groups.forEachIndexed { index, g ->
                                 val bus = g.first()
@@ -679,7 +700,7 @@ fun StopDetail(
                         }
                     }
                     Text(
-                        "Toca un bus para ver su ruta en el mapa",
+                        if (design == Design.Classic) "Toca un bus para ver su ruta en el mapa" else "Toca un bus para ver su recorrido",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally),
                     )
@@ -695,7 +716,7 @@ fun StopDetail(
 fun LineBadge(line: String) {
     Text(
         line,
-        color = Color(0xFF222222),
+        color = if (design == Design.Classic) Color(0xFF222222) else inkOn(colorFor(line)),
         fontWeight = FontWeight.Medium,
         modifier = Modifier
             .background(colorFor(line), RoundedCornerShape(8.dp))
@@ -710,7 +731,7 @@ fun TravelModeButton(walk: Boolean, minutes: Int?, selected: Boolean, onClick: (
     val fg = if (selected) Color.White else cs.onSurfaceVariant
     Column(
         Modifier.clip(RoundedCornerShape(9.dp))
-            .background(if (selected) Color(0xFF2F6FE0) else Color.Transparent)
+            .background(if (selected) brandOr(Color(0xFF2F6FE0)) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -794,7 +815,7 @@ fun TripResults(
             if ((travelWalk || onlyWalk) && walk != null) {
                 val arrive = fmt.format(java.util.Date(System.currentTimeMillis() + walk.second * 60_000L))
                 val faster = bestBus == null || walk.second <= bestBus
-                Card(onClick = onWalk, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = RoundedCornerShape(24.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface)) {
+                Card(onClick = onWalk, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = corner(24), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Column(Modifier.padding(16.dp)) {
                         if (faster && !onlyWalk) Text(
                             "Lo más rápido",
@@ -817,7 +838,7 @@ fun TripResults(
             } else {
                 opts.forEach { o ->
                     val arrive = fmt.format(java.util.Date(System.currentTimeMillis() + (o.totalMin + extraMin) * 60_000L))
-                    Card(onClick = { onTrip(o) }, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = RoundedCornerShape(24.dp), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface)) {
+                    Card(onClick = { onTrip(o) }, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = corner(24), colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = sheetCard(), contentColor = MaterialTheme.colorScheme.onSurface)) {
                         Column(Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 LinePill(o.pattern.line)
@@ -898,7 +919,7 @@ private fun streetViewToward(context: android.content.Context, stop: Stop): Trip
 }
 
 @Composable
-private fun sheetCard() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF1B2644) else Color.White
+private fun sheetCard() = if (design != Design.Classic) cardColor() else if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF1B2644) else Color.White
 
 @Composable
 private fun StopHeader(stop: Stop, status: String, isFavorite: Boolean, showGrabber: Boolean, onToggleFavorite: () -> Unit, onClose: () -> Unit, onStreet: () -> Unit) {
@@ -957,8 +978,8 @@ private fun RoundGlass(label: String, bg: Color, onClick: () -> Unit, content: @
 private fun ActionPill(text: String, primary: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, icon: @Composable (Color) -> Unit, onClick: () -> Unit) {
     val fg = if (primary) Color.White else MaterialTheme.colorScheme.onSurface
     Row(
-        modifier.height(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
-            .background(if (primary) Color(0xFF2F6FE0) else sheetCard()).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
+        modifier.height(if (design == Design.Classic) 44.dp else 50.dp).clip(corner(25))
+            .background(if (primary) (if (design == Design.Billete) TEAL_DEEP else brandOr(Color(0xFF2F6FE0))) else sheetCard()).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         icon(fg)

@@ -17,6 +17,7 @@ App Android gratuita para moverse en bus por Vigo: cuánto le falta al bus, por 
 - **Favoritos** con sus próximos buses.
 - **Lector de QR** para abrir una parada desde el código de la marquesina.
 - **Avisos** de calles cortadas, obras e incidencias de tráfico.
+- **Tres diseños** a elegir en Ajustes: Clásico, Billete y Ría.
 - Modo claro, modo oscuro y ahorro de batería.
 
 ## Descargar

@@ -124,12 +124,12 @@ fun StopsTab(
         ) {
             val half = maxWidth / 2
             val x by animateDpAsState(if (ps.mode == 0) 0.dp else half, tween(320, easing = FastOutSlowInEasing), label = "pill")
-            Box(Modifier.offset(x = x).width(half).fillMaxHeight().clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF5B93FF), Color(0xFF2458D8)))))
+            Box(Modifier.offset(x = x).width(half).fillMaxHeight().clip(corner(26)).background(if (design == Design.Classic) Brush.linearGradient(listOf(Color(0xFF5B93FF), Color(0xFF2458D8))) else androidx.compose.ui.graphics.SolidColor(brandOr(Color.White))))
             Row(Modifier.fillMaxSize()) {
                 listOf("Buscar parada", "Cómo llegar").forEachIndexed { i, t ->
                     val c by animateColorAsState(if (ps.mode == i) Color.White else mutedInk(), tween(250), label = "segTxt")
                     Box(
-                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable { focus.clearFocus(); ps.mode = i },
+                        Modifier.weight(1f).fillMaxHeight().clip(corner(26)).clickable { focus.clearFocus(); ps.mode = i },
                         contentAlignment = Alignment.Center,
                     ) { Text(t, color = c, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
                 }

@@ -57,7 +57,7 @@ fun Modifier.glass(b: Backdrop?, shape: Shape): Modifier {
     val dark = isDark()
     val edge = if (dark) Color(0x21FFFFFF) else Color(0xF2FFFFFF)
     val base = this.shadow(12.dp, shape, ambientColor = Color(0xFF182856), spotColor = Color(0xFF182856))
-    if (b == null || Build.VERSION.SDK_INT < 31) return base.background(floatColor(), shape).border(1.dp, if (dark) edge else Color.Transparent, shape)
+    if (b == null || Build.VERSION.SDK_INT < 31 || design != Design.Classic) return base.background(floatColor(), shape).border(1.dp, if (dark && design != Design.Billete) edge else Color.Transparent, shape)
     val blurred = rememberGraphicsLayer()
     val r = with(LocalDensity.current) { 14.dp.toPx() }
     remember(blurred, r) {

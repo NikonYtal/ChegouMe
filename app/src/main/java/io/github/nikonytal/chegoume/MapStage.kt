@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -130,6 +131,7 @@ const val ROUTE_CASING_DP = 8.5f
 
 fun routeColor(line: String, dark: Boolean): Color {
     val c = colorFor(line)
+    if (design != Design.Classic) return if (!dark && c.luminance() > 0.45f) Color(c.red * 0.72f, c.green * 0.72f, c.blue * 0.72f) else if (dark && c.luminance() < 0.12f) androidx.compose.ui.graphics.lerp(c, Color.White, 0.35f) else c
     if (dark) return c
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(android.graphics.Color.rgb((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()), hsv)
