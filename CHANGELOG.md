@@ -8,6 +8,7 @@ Versión de arreglos: una revisión completa de la app por dentro.
 - **Menos consultas a Vitrasa.** El mapa pide los tiempos de las 2 paradas más cercanas, en vez de 40.
 - **Cómo llegar.** Al cambiar de destino a mitad de una búsqueda ya no aparece por un momento que no hay buses.
 - **Buses en el mapa.** La posición del bus ya no se calcula con el horario programado como si fuera en directo.
+- **Tiempos en el mapa.** Los minutos del bocadillo cambian con la misma animación que en las paradas, y los números van un 25% más rápidos.
 - **Cortes nocturnos.** Los avisos con horas que pasan de medianoche se marcan bien.
 - **Avisos de la DGT.** Se usa su dirección actual.
 - **Conexiones cifradas.** Solo se permite sin cifrar la web de tiempos de Vitrasa, que no ofrece otra opción.

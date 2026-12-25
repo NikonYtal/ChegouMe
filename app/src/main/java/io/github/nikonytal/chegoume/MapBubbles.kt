@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onSizeChanged
@@ -49,15 +50,18 @@ import kotlin.math.abs
 
 private const val BUBBLE_ZOOM = 16.7
 private const val NEAR_STOPS = 2
+private const val FRESH_MS = 120_000L
 
 class BubbleState {
     val cache = androidx.compose.runtime.mutableStateMapOf<Int, Pair<Long, BusResult>>()
     var stops by mutableStateOf<List<Stop>>(emptyList())
-    var dragged by mutableIntStateOf(-1)
+    var next by mutableStateOf<Stop?>(null)
     var shown: Set<Int> = emptySet()
     val rects = HashMap<Int, androidx.compose.ui.geometry.Rect>()
     val inFlight = HashSet<Int>()
     private val near = HashMap<Int, List<Stop>>()
+
+    fun fresh(id: Int) = cache[id]?.let { System.currentTimeMillis() - it.first < FRESH_MS } == true
 
     fun neighbors(all: List<Stop>, st: Stop): List<Stop> = near.getOrPut(st.id) {
         all.filter { it.id != st.id && abs(it.lat - st.lat) < 0.002 && distanceMeters(it.lat, it.lon, st.lat, st.lon) < 200.0 }
@@ -81,9 +85,10 @@ fun BubbleLoader(state: BubbleState, map: MapLibreMap?, route: ActiveRoute?, zoo
             state.inFlight.remove(id)
         }
     }
-    LaunchedEffect(camTick, zoom, route, map) {
+    val nextReady = state.next?.let { state.fresh(it.id) } == true
+    LaunchedEffect(camTick, zoom, route, map, nextReady) {
         val mp = map
-        if (mp == null || route != null || zoom < BUBBLE_ZOOM - 0.6) { state.stops = emptyList(); return@LaunchedEffect }
+        if (mp == null || route != null || zoom < BUBBLE_ZOOM - 0.6) { state.stops = emptyList(); state.next = null; return@LaunchedEffect }
         val c = mp.cameraPosition.target ?: return@LaunchedEffect
         val cs = mp.projection.toScreenLocation(c)
         fun dp(st: Stop): Double {
@@ -96,7 +101,7 @@ fun BubbleLoader(state: BubbleState, map: MapLibreMap?, route: ActiveRoute?, zoo
             val q = mp.projection.toScreenLocation(LatLng(st.lat, st.lon))
             return q.x >= 0 && q.x <= dm0.widthPixels && q.y >= 90 * density + headPx && q.y <= dm0.heightPixels - 130 * density
         }
-        val kept = state.stops.filter { zoom >= BUBBLE_ZOOM && dp(it) <= 240.0 && onScreen(it) }
+        val kept = state.stops.filter { zoom >= BUBBLE_ZOOM && onScreen(it) }
         setStops(kept)
         val dLat = 0.004; val dLon = 0.0055
         val around = allStops.filter { kotlin.math.abs(it.lat - c.latitude) < dLat && kotlin.math.abs(it.lon - c.longitude) < dLon }
@@ -111,7 +116,8 @@ fun BubbleLoader(state: BubbleState, map: MapLibreMap?, route: ActiveRoute?, zoo
         val cur = kept.firstOrNull()
         val best = cand.minByOrNull { dp(it) }
         val pick = if (cur != null && best != null && dp(best) > dp(cur) - 14.0) cur else best
-        setStops(listOfNotNull(pick))
+        if (pick != null && pick !in state.stops && !state.fresh(pick.id)) { state.next = pick; delay(120); loadStop(pick.id, FRESH_MS) }
+        else { state.next = null; setStops(listOfNotNull(pick)) }
     }
     LaunchedEffect(map, route) {
         while (true) {
@@ -119,7 +125,7 @@ fun BubbleLoader(state: BubbleState, map: MapLibreMap?, route: ActiveRoute?, zoo
             val mp = map
             val c = mp?.cameraPosition?.target
             if (mp != null && c != null && route == null && zoomNow >= BUBBLE_ZOOM - 3.0) {
-                state.stops.forEach { loadStop(it.id, 12_000) }
+                (state.stops + listOfNotNull(state.next)).forEach { loadStop(it.id, 12_000) }
                 allStops.asSequence()
                     .map { it to distanceMeters(c.latitude, c.longitude, it.lat, it.lon) }
                     .filter { it.second <= 800.0 }.sortedBy { it.second }.take(NEAR_STOPS)
@@ -129,6 +135,8 @@ fun BubbleLoader(state: BubbleState, map: MapLibreMap?, route: ActiveRoute?, zoo
         }
     }
 }
+
+private data class Spot(val off: androidx.compose.ui.unit.IntOffset, val side: Int, val below: Boolean, val up: Float, val sized: Boolean)
 
 @Composable
 fun BubbleLayer(state: BubbleState, map: MapLibreMap?, routeOpen: Boolean, zoom: Double, camTick: () -> Int, allStops: List<Stop>, user: Pair<Double, Double>?, onPick: (Stop) -> Unit) {
@@ -141,6 +149,7 @@ fun BubbleLayer(state: BubbleState, map: MapLibreMap?, routeOpen: Boolean, zoom:
     val activeNow by rememberUpdatedState(activeIds)
     SideEffect { state.shown = activeIds.toSet() }
     val sideMemo = remember { HashSet<Int>() }
+    val spots = remember { HashMap<Int, Spot>() }
     LaunchedEffect(activeIds) { state.stops.filter { it.id in activeIds }.forEach { retained[it.id] = it } }
     val mp = map
     if (mp != null && retained.isNotEmpty()) {
@@ -150,7 +159,7 @@ fun BubbleLayer(state: BubbleState, map: MapLibreMap?, routeOpen: Boolean, zoom:
         fun wOf(id: Int) = (sizes[id]?.width?.takeIf { it > 0 } ?: (90 * density).toInt()).toFloat()
         fun hOf(id: Int) = (sizes[id]?.height?.takeIf { it > 0 } ?: (60 * density).toInt()).toFloat()
         class Pos(val st: Stop, val x: Float, val y: Float)
-        val pos = retained.values.map { st -> mp.projection.toScreenLocation(LatLng(st.lat, st.lon)).let { Pos(st, it.x, it.y) } }
+        val pos = retained.values.filter { it.id in activeIds }.map { st -> mp.projection.toScreenLocation(LatLng(st.lat, st.lon)).let { Pos(st, it.x, it.y) } }
             .sortedByDescending { it.y }
         val side = HashMap<Int, Int>()
         val extra = HashMap<Int, Float>()
@@ -205,10 +214,12 @@ fun BubbleLayer(state: BubbleState, map: MapLibreMap?, routeOpen: Boolean, zoom:
             val ptsToKeep = listOfNotNull(userPt) + neighPts
             fun covers(r: FloatArray, pt: android.graphics.PointF) = pt.x > r[0] - near && pt.x < r[2] + near && pt.y > r[1] - near && pt.y < r[3] + near
             val upR = floatArrayOf(ur[0] + dx, ur[1], ur[2] + dx, ur[3] + lift - near)
-            val hidesYou = ptsToKeep.any { covers(upR, it) }
+            val upFree = floatArrayOf(ur[0], ur[1], ur[2], upR[3])
+            val hidesYou = ptsToKeep.any { covers(upR, it) || covers(upFree, it) }
+            val was = spots[id]?.takeIf { it.sized && it.side == 0 }?.below
             val dRect = floatArrayOf(ur[0] + dx, q.y + belowGap, ur[2] + dx, q.y + belowGap + hOf(id))
             val freeBelow = placed.none { overlap(dRect, it) } && ptsToKeep.none { covers(dRect, it) }
-            if ((hidesYou || clashUp) && freeBelow) {
+            if (was ?: ((hidesYou || clashUp) && freeBelow)) {
                 below.add(id); extra[id] = 0f
                 offs[id] = androidx.compose.ui.unit.IntOffset(dx.toInt(), (dRect[1] - upRect(q, 0f)[1]).toInt())
                 placed.add(dRect)
@@ -217,24 +228,27 @@ fun BubbleLayer(state: BubbleState, map: MapLibreMap?, routeOpen: Boolean, zoom:
             extra[id] = up; offs[id] = androidx.compose.ui.unit.IntOffset(dx.toInt(), -up.toInt())
             placed.add(floatArrayOf(ur[0] + dx, ur[1], ur[2] + dx, ur[3]))
         }
-        for (p in pos) {
-            val st = p.st
-            val up = extra[st.id] ?: 0f
+        pos.forEach { spots[it.st.id] = Spot(offs[it.st.id] ?: androidx.compose.ui.unit.IntOffset.Zero, side[it.st.id] ?: 0, it.st.id in below, extra[it.st.id] ?: 0f, it.st.id in sizes) }
+        for (st in retained.values) {
             val res = state.cache[st.id]?.second ?: continue
-            val sd = side[st.id] ?: 0
-            val targetOff = offs[st.id] ?: androidx.compose.ui.unit.IntOffset.Zero
-            val visible = st.id in activeIds || st.id == state.dragged
+            val (targetOff, sd, isBelow, up) = spots[st.id] ?: continue
+            val p = mp.projection.toScreenLocation(LatLng(st.lat, st.lon))
+            val visible = st.id in activeIds
+            val sized = st.id in sizes
             androidx.compose.runtime.key(st.id) {
-                val mode = sd * 10 + (if (st.id in below) 1 else 0)
+                val mode = sd * 10 + (if (isBelow) 1 else 0)
                 val offAnim = remember { androidx.compose.animation.core.Animatable(targetOff, androidx.compose.ui.unit.IntOffset.VectorConverter) }
                 var lastMode by remember { mutableStateOf(mode) }
-                LaunchedEffect(targetOff, mode) {
-                    if (mode != lastMode) { lastMode = mode; offAnim.animateTo(targetOff, androidx.compose.animation.core.tween(180)) }
+                var wasSized by remember { mutableStateOf(sized) }
+                LaunchedEffect(targetOff, mode, sized) {
+                    val jump = mode != lastMode && wasSized
+                    lastMode = mode; wasSized = sized
+                    if (jump) { offAnim.animateTo(targetOff, androidx.compose.animation.core.tween(180)) }
                     else offAnim.snapTo(targetOff)
                 }
                 val animOff = if (offAnim.isRunning) offAnim.value else targetOff
                 LaunchedEffect(visible) {
-                    if (!visible) { delay(260); if (st.id !in activeNow && st.id != state.dragged) retained.remove(st.id) }
+                    if (!visible) { delay(260); if (st.id !in activeNow) { retained.remove(st.id); spots.remove(st.id) } }
                 }
                 Box(
                     Modifier.layout { measurable, constraints ->
@@ -244,12 +258,12 @@ fun BubbleLayer(state: BubbleState, map: MapLibreMap?, routeOpen: Boolean, zoom:
                         }
                     },
                 ) {
-                    val dragAlpha by androidx.compose.animation.core.animateFloatAsState(if (st.id == state.dragged) 0f else 1f, androidx.compose.animation.core.tween(150), label = "dragHide")
-                    Box(Modifier.onSizeChanged { if (it.width > 0) sizes[st.id] = it }.onGloballyPositioned { state.rects[st.id] = it.boundsInRoot() }.graphicsLayer { alpha = dragAlpha }) {
-                        val isBelow = st.id in below
+                    Box(Modifier.onSizeChanged { if (it.width > 0) sizes[st.id] = it }.onGloballyPositioned { state.rects[st.id] = it.boundsInRoot() }) {
                         val org = androidx.compose.ui.graphics.TransformOrigin(if (sd < 0) 1f else if (sd > 0) 0f else 0.5f, if (sd != 0) 0.5f else if (isBelow) 0f else 1f)
+                        val seen = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+                        seen.targetState = visible
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = visible,
+                            visibleState = seen,
                             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) +
                                 androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing), initialScale = 0.92f, transformOrigin = org),
                             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)) +
@@ -276,20 +290,22 @@ private fun StopBubble(res: BusResult, id: Int, side: Int = 0, stemPx: Float = 0
         if (design == Design.Billete) { BilleteBubble(resNow, id) { clickNow() }; return@movableContentOf }
         if (design == Design.Ria) { RiaBubble(resNow) { clickNow() }; return@movableContentOf }
         val shown = resNow.buses.sortedBy { it.minutes }.distinctBy { it.line }.take(3)
+        val widest = remember { intArrayOf(0) }
         Surface(
             modifier = Modifier.clickable(onClick = { clickNow() }),
             shape = androidx.compose.foundation.shape.CircleShape, color = bg, contentColor = ink, shadowElevation = 4.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, accent),
         ) {
-            Row(Modifier.padding(start = 3.dp, end = 9.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.layout { m, c ->
+                val p = m.measure(c); widest[0] = maxOf(widest[0], p.width)
+                layout(widest[0], p.height) { p.place(0, 0) }
+            }.padding(start = 3.dp, end = 9.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(20.dp).background(accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
                     NavIcon(0, androidx.compose.ui.graphics.Color.White, 13.dp)
                 }
                 shown.forEachIndexed { i, b ->
-                    androidx.compose.runtime.key(b.line) {
-                        val v = remember { androidx.compose.animation.core.Animatable(0f) }
-                        LaunchedEffect(Unit) { delay(30L + 60L * i); v.animateTo(1f, androidx.compose.animation.core.tween(220)) }
-                        Row(Modifier.graphicsLayer { alpha = v.value }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.runtime.key(i) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             if (i > 0) Text("·", color = androidx.compose.ui.graphics.Color(0xFF55617D), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 5.dp))
                             else Spacer(Modifier.width(6.dp))
                             Text(
@@ -298,10 +314,9 @@ private fun StopBubble(res: BusResult, id: Int, side: Int = 0, stemPx: Float = 0
                                 modifier = Modifier.background(colorFor(b.line), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(
-                                (if (resNow.theoretical) "~" else "") + (if (b.minutes < 1 && !resNow.theoretical) "ya" else "${b.minutes}'"),
-                                fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            )
+                            RollText((if (resNow.theoretical) "~" else "") + (if (b.minutes < 1 && !resNow.theoretical) "ya" else "${b.minutes}'"), Modifier.widthIn(min = 20.dp)) {
+                                Text(it, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                            }
                         }
                     }
                 }

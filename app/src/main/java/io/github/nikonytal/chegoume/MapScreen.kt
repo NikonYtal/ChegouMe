@@ -900,21 +900,19 @@ fun StopMap(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val rootPt = down.position + mapOrigin
-                val hit = bubbles.rects.entries.firstOrNull { (id, r) -> id in bubbles.shown && r.contains(rootPt) }?.key ?: return@awaitEachGesture
+                if (bubbles.rects.none { (id, r) -> id in bubbles.shown && r.contains(rootPt) }) return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
                 var total = androidx.compose.ui.geometry.Offset.Zero
                 var dragged = false
-                try {
-                    while (true) {
-                        val ev = awaitPointerEvent(PointerEventPass.Initial)
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed) break
-                        val d = ch.position - ch.previousPosition
-                        total += d
-                        if (!dragged && total.getDistance() > slop) { dragged = true; bubbles.dragged = hit }
-                        if (dragged) { map?.scrollBy(d.x, d.y); camTick++; ch.consume() }
-                    }
-                } finally { if (dragged) bubbles.dragged = -1 }
+                while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!ch.pressed) break
+                    val d = ch.position - ch.previousPosition
+                    total += d
+                    if (!dragged && total.getDistance() > slop) dragged = true
+                    if (dragged) { map?.scrollBy(d.x, d.y); camTick++; ch.consume() }
+                }
             }
         }.pointerInput(map) {
             awaitPointerEventScope {

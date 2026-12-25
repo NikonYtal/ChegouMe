@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -394,7 +395,7 @@ fun RiaBubble(res: BusResult, onClick: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Text(b.line, color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(if (b.minutes < 1 && !res.theoretical) "Ya" else (if (res.theoretical) "~" else "") + b.minutes, color = ink, fontSize = 20.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
+                    RollText(if (b.minutes < 1 && !res.theoretical) "Ya" else (if (res.theoretical) "~" else "") + b.minutes, Modifier.widthIn(min = 25.dp)) { Text(it, color = ink, fontSize = 20.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1) }
                 }
                 Canvas(Modifier.matchParentSize()) { dpScene { w, h -> wheel(17f, h - 9f, 6f, t.floatValue); wheel(w - 17f, h - 9f, 6f, t.floatValue) } }
             }

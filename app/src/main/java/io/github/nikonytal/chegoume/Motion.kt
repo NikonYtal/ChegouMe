@@ -210,7 +210,7 @@ fun RollingNumber(value: Int, prefix: String, go: Boolean, style: TextStyle, mod
         if (calm) { x.snapTo(value.toFloat()); return@LaunchedEffect }
         val gap = x.value - value
         if (abs(gap) > 10f) x.snapTo(value + 8f * sign(gap))
-        x.animateTo(value.toFloat(), tween(if (first[0]) 760 else 460, easing = FastOutSlowInEasing)); first[0] = false
+        x.animateTo(value.toFloat(), tween(if (first[0]) 608 else 368, easing = FastOutSlowInEasing)); first[0] = false
     }
     val hi by remember { derivedStateOf { ceil(x.value).toInt() } }
     val moving by remember { derivedStateOf { x.value != hi.toFloat() } }
@@ -227,7 +227,7 @@ fun RollingNumber(value: Int, prefix: String, go: Boolean, style: TextStyle, mod
 @Composable
 fun RollText(text: String, modifier: Modifier = Modifier, content: @Composable (String) -> Unit) = AnimatedContent(
     text, modifier, label = "rueda", contentAlignment = Alignment.CenterEnd,
-    transitionSpec = { (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(300))) togetherWith (slideOutVertically(tween(380, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(220))) },
+    transitionSpec = { (slideInVertically(tween(304, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(240))) togetherWith (slideOutVertically(tween(304, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(176))) },
 ) { content(it) }
 
 @Composable
