@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.3.3 · 25 de diciembre de 2026
+
+- **GitHub en Ajustes.** Abajo del todo hay un botón que abre la página de ChegouMe en GitHub, con el código y las novedades.
+
 ## 1.3.2 · 25 de diciembre de 2026
 
 - **Ría.** Al abrir la ruta de un bus se ve primero el mapa, y en *Recorrido* la tienes con los nombres de las paradas.

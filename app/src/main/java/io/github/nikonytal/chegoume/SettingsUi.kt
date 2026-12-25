@@ -84,6 +84,7 @@ private const val I_MOON = "M240,96a8,8,0,0,1-8,8H216v16a8,8,0,0,1-16,0V104H184a
 private const val I_LEAF = "M223.45,40.07a8,8,0,0,0-7.52-7.52C139.8,28.08,78.82,51,52.82,94a87.09,87.09,0,0,0-12.76,49A101.72,101.72,0,0,0,46.7,175.2a4,4,0,0,0,6.61,1.43l85-86.3a8,8,0,0,1,11.32,11.32L56.74,195.94,42.55,210.13a8.2,8.2,0,0,0-.6,11.1,8,8,0,0,0,11.71.43l16.79-16.79c14.14,6.84,28.41,10.57,42.56,11.07q1.67.06,3.33.06A86.93,86.93,0,0,0,162,203.18C205,177.18,227.93,116.21,223.45,40.07Z"
 private const val I_CLOCK = "M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm56,112H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48a8,8,0,0,1,0,16Z"
 private const val I_DATA = "M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64Zm-21.61,74.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z"
+private const val I_GITHUB = "M128,0C57.3,0,0,57.3,0,128c0,56.6,36.6,104.5,87.5,121.4,6.4,1.1,8.8,-2.7,8.8,-6.1,0,-3,-.2,-13.1,-.2,-23.8,-32.2,5.9,-40.5,-7.8,-43,-15,-1.4,-3.7,-7.7,-15,-13.1,-18.1,-4.5,-2.4,-10.9,-8.3,-.2,-8.5,10.1,-.2,17.3,9.3,19.7,13.1,11.5,19.4,29.9,13.9,37.3,10.6,1.1,-8.3,4.5,-13.9,8.2,-17.1,-28.5,-3.2,-58.2,-14.2,-58.2,-63.2,0,-13.9,5,-25.4,13.1,-34.4,-1.3,-3.2,-5.8,-16.3,1.3,-33.9,0,0,10.7,-3.4,35.2,13.1,10.2,-2.9,21.1,-4.3,32,-4.3s21.8,1.4,32,4.3c24.5,-16.6,35.2,-13.1,35.2,-13.1,7,17.6,2.6,30.7,1.3,33.9,8.2,9,13.1,20.3,13.1,34.4,0,49.1,-29.9,60,-58.4,63.2,4.6,4,8.6,11.7,8.6,23.7,0,17.1,-.2,30.9,-.2,35.2,0,3.4,2.4,7.4,8.8,6.1A128.2,128.2,0,0,0,256,128c0,-70.7,-57.3,-128,-128,-128z"
 private const val I_NEXT = "M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"
 
 private val THEMES = listOf(ThemeMode.System, ThemeMode.Light, ThemeMode.Dark)
@@ -177,19 +178,29 @@ private fun Main(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMod
             Text("Para cuando\nno hay conexión", color = if (design == Design.Classic) Color(0xFFE2EBFF) else muted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
 
-        Row(
-            Modifier.cascade(0, 4).fillMaxWidth().heightIn(min = 68.dp).clip(corner(24)).background(cardColor()).clickable { creditsOpen = true }.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconBox(I_DATA, brandOr(Color(0xFF6A5AE0)), 42)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Datos y licencias", color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
-                Text("De dónde sale lo que ves", color = muted, fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
-            }
-            PathIcon(I_NEXT, muted, 16.dp)
+        val web = androidx.compose.ui.platform.LocalUriHandler.current; val context = LocalContext.current
+        LinkRow(4, I_DATA, brandOr(Color(0xFF6A5AE0)), "Datos y licencias", "De dónde sale lo que ves") { creditsOpen = true }
+        LinkRow(5, I_GITHUB, brandOr(Color(0xFF24292F)), "GitHub", "Código y novedades de ChegouMe") {
+            runCatching { web.openUri("https://github.com/NikonYtal/ChegouMe") }
+                .onFailure { android.widget.Toast.makeText(context, "No hay ningún navegador para abrir GitHub", android.widget.Toast.LENGTH_SHORT).show() }
         }
         BarSpacer()
+    }
+}
+
+@Composable
+private fun LinkRow(step: Int, icon: String, bg: Color, title: String, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.cascade(0, step).fillMaxWidth().heightIn(min = 68.dp).clip(corner(24)).background(cardColor()).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBox(icon, bg, 42)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = floatInk(), fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+            Text(text, color = mutedInk(), fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
+        }
+        PathIcon(I_NEXT, mutedInk(), 16.dp)
     }
 }
 
