@@ -65,7 +65,7 @@ object Schedule {
 
     private fun current(context: Context): Pair<Span?, Boolean> {
         val own = bundled(context); val got = downloaded(context)
-        return if (got != null && (own == null || got.to > own.to)) got to true else own to false
+        return if (got != null && (own == null || got.to >= own.to)) got to true else own to false
     }
 
     @Synchronized private fun json(context: Context): JSONObject? {
