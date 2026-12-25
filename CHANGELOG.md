@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.3.4 · 25 de diciembre de 2026
+
+- **Bocadillo nuevo en el Clásico.** Los tiempos del mapa siguen ahora el estilo de la app: los 2 próximos buses en una línea hacia la parada, más cerca cuanto menos les falta.
+- **Mi ubicación.** También sirve como destino al buscar una ruta.
+- **Transbordos.** Se comprueba el horario del segundo bus, con la espera real.
+- **Minutos andando.** Se calculan igual en toda la app.
+- **Menos consultas.** En las paradas con muchos buses se piden menos páginas a Vitrasa.
+
 ## 1.3.3 · 25 de diciembre de 2026
 
 - **GitHub en Ajustes.** Abajo del todo hay un botón que abre la página de ChegouMe en GitHub, con el código y las novedades.

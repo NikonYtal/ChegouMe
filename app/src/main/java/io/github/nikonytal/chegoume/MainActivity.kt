@@ -597,8 +597,7 @@ fun StopDetail(
                     android.widget.Toast.makeText(appContext, "Buscando tu ubicación… vuelve a pulsar en unos segundos", android.widget.Toast.LENGTH_LONG).show()
                 } else {
                     planning = true; trips = null; directTrips = emptyList()
-                    val walkM = (distanceMeters(from.first, from.second, stop.lat, stop.lon) * 1.3).toInt()
-                    walkInfo = walkM to kotlin.math.ceil(walkM / 75.0).toInt().coerceAtLeast(1)
+                    walkInfo = walkBetween(from, stop.lat to stop.lon)
                     walkOrigin = from
                     val near = shortWalk(walkInfo?.second)
                     scope.launch {

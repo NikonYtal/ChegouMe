@@ -63,11 +63,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.ceil
 
 data class Place(val label: String, val lat: Double, val lon: Double, val stop: Stop? = null, val me: Boolean = false)
 
 private val ME = Place("Mi ubicación", 0.0, 0.0, me = true)
+
+internal fun tripEnds(o: Place, d: Place, me: Pair<Double, Double>?): Pair<Pair<Double, Double>, Pair<Double, Double>>? {
+    val from = if (o.me) me else o.lat to o.lon
+    val to = if (d.me) me else d.lat to d.lon
+    return if (from == null || to == null) null else from to to
+}
 
 object MapPick {
     var label by mutableStateOf<String?>(null)
@@ -155,18 +160,19 @@ fun RoutePlanner(
 ) {
     val ctx = LocalContext.current.applicationContext
     val focus = LocalFocusManager.current
-    LaunchedEffect(ps.origin, ps.dest, ps.origin?.me == true && userLoc != null) {
+    LaunchedEffect(ps.origin, ps.dest, (ps.origin?.me == true || ps.dest?.me == true) && userLoc != null) {
         val o = ps.origin; val d = ps.dest
         if (o == null || d == null) { ps.result = null; ps.loading = false; ps.message = null; return@LaunchedEffect }
-        val from = if (o.me) (userLoc ?: lastLocation(ctx)) else o.lat to o.lon
-        if (from == null) { onLocate(); ps.message = "Buscando tu ubicación…"; return@LaunchedEffect }
-        val (dLat, dLon) = if (d.me) from else d.lat to d.lon
+        val ends = tripEnds(o, d, userLoc ?: lastLocation(ctx))
+        if (ends == null) { onLocate(); ps.result = null; ps.loading = false; ps.message = "Buscando tu ubicación…"; return@LaunchedEffect }
+        val (from, to) = ends
+        val (dLat, dLon) = to
         val destStop = d.stop ?: stops.minByOrNull { distanceMeters(dLat, dLon, it.lat, it.lon) } ?: return@LaunchedEffect
         val destPoint = if (d.stop == null) dLat to dLon else null
-        val endM = destPoint?.let { (distanceMeters(destStop.lat, destStop.lon, it.first, it.second) * 1.3).toInt() } ?: 0
-        val endMin = if (endM < 40) 0 else ceil(endM / 75.0).toInt()
-        val walkM = (distanceMeters(from.first, from.second, dLat, dLon) * 1.3).toInt()
-        val walk = walkM to ceil(walkM / 75.0).toInt().coerceAtLeast(1)
+        val end = destPoint?.let { walkBetween(destStop.lat to destStop.lon, it) }
+        val endM = end?.first ?: 0
+        val endMin = if (end == null || endM < 40) 0 else end.second
+        val walk = walkBetween(from, to)
         ps.message = null; ps.loading = true; ps.result = null
         val plan = if (shortWalk(walk.second)) null else try { planTrips(ctx, stops, destStop, from) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
         val opts = plan?.options ?: emptyList()

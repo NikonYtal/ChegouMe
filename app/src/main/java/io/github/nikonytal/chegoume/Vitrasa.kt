@@ -93,6 +93,7 @@ private fun fetchVitrasa(stop: Int): List<Bus>? {
     val pages = Regex("__doPostBack\\('GridView1','Page\\$(\\d+)'\\)").findAll(first)
         .map { it.groupValues[1].toInt() }.toSortedSet()
     for (n in pages.take(MAX_PAGES - 1)) {
+        if (buses.size >= MAX_BUSES) break
         val form = mapOf(
             "__EVENTTARGET" to "GridView1",
             "__EVENTARGUMENT" to "Page\$$n",
@@ -109,7 +110,7 @@ private fun fetchVitrasa(stop: Int): List<Bus>? {
     return buses.sortedBy { it.minutes }.take(MAX_BUSES)
 }
 
-internal fun theoreticalBuses(context: Context, stop: Int): List<Bus> = Schedule.buses(context, stop, MAX_BUSES)
+internal fun theoreticalBuses(context: Context, stop: Int, limit: Int = MAX_BUSES): List<Bus> = Schedule.buses(context, stop, limit)
 
 @Volatile private var liveDown = false
     set(v) { field = v; if (v) liveTimes.value = false }

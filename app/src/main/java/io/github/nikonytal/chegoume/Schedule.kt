@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -45,6 +46,24 @@ internal fun spanOf(head: String): Span? = SPAN.find(head)?.let { Span(it.groupV
 internal fun dateKey(c: Calendar) = "%04d%02d%02d".format(java.util.Locale.ROOT, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
 
 internal fun minutesUntil(dayOffset: Int, sec: Int, nowSec: Int) = Math.floorDiv(dayOffset * DAY_S + sec - nowSec, 60)
+
+internal fun departures(times: IntArray, now: Calendar, limit: Int, byDate: (String) -> Set<Int>?, byWeekday: (String) -> Set<Int>?): List<Pair<Int, Int>> {
+    val nowSec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
+    val out = ArrayList<Pair<Int, Int>>()
+    for (offset in -1..1) {
+        val day = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
+        val active = byDate(dateKey(day)) ?: byWeekday(((day.get(Calendar.DAY_OF_WEEK) + 5) % 7).toString()) ?: continue
+        var sec = 0
+        for (k in times.indices step 3) {
+            sec += times[k]
+            if (times[k + 2] !in active) continue
+            val minutes = minutesUntil(offset, sec, nowSec)
+            if (minutes >= 0) out += times[k + 1] to minutes
+        }
+        if (offset >= 0 && out.size >= limit) break
+    }
+    return out.sortedBy { it.second }.take(limit)
+}
 
 object Schedule {
     var label by mutableStateOf("")
@@ -137,24 +156,12 @@ object Schedule {
         val times = sched.getJSONObject("stops").optJSONArray(stop.toString()) ?: return emptyList()
         val routes = sched.getJSONArray("routes")
         val dates = sched.optJSONObject("dates"); val weekdays = sched.getJSONObject("weekdays")
-        val now = Calendar.getInstance(TimeZone.getTimeZone("Europe/Madrid"))
-        val nowSec = now.get(Calendar.HOUR_OF_DAY) * 3600 + now.get(Calendar.MINUTE) * 60 + now.get(Calendar.SECOND)
-        val out = ArrayList<Bus>()
-        for (offset in -1..1) {
-            val day = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
-            val services = dates?.optJSONArray(dateKey(day)) ?: weekdays.optJSONArray(((day.get(Calendar.DAY_OF_WEEK) + 5) % 7).toString()) ?: continue
-            val active = (0 until services.length()).mapTo(HashSet()) { services.getInt(it) }
-            var sec = 0
-            for (k in 0 until times.length() step 3) {
-                sec += times.getInt(k)
-                if (times.getInt(k + 2) !in active) continue
-                val minutes = minutesUntil(offset, sec, nowSec)
-                if (minutes < 0) continue
-                val r = routes.getJSONArray(times.getInt(k + 1))
-                out += Bus(r.getString(0), niceName(r.getString(1)), minutes)
+        fun set(a: JSONArray?) = a?.let { (0 until it.length()).mapTo(HashSet()) { i -> it.getInt(i) } }
+        val names = HashMap<Int, Pair<String, String>>()
+        return departures(IntArray(times.length()) { times.getInt(it) }, Calendar.getInstance(TimeZone.getTimeZone("Europe/Madrid")), limit, { set(dates?.optJSONArray(it)) }, { set(weekdays.optJSONArray(it)) })
+            .map { (route, minutes) ->
+                val (line, head) = names.getOrPut(route) { routes.getJSONArray(route).let { it.getString(0) to niceName(it.getString(1)) } }
+                Bus(line, head, minutes)
             }
-            if (offset >= 0 && out.size >= limit) break
-        }
-        return out.sortedBy { it.minutes }.take(limit)
     }
 }

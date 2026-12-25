@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.nikonytal.chegoume"
         minSdk = 24
         targetSdk = 37
-        versionCode = 8
-        versionName = "1.3.3"
+        versionCode = 9
+        versionName = "1.3.4"
 
         ndk { abiFilters += if (project.hasProperty("slim")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }

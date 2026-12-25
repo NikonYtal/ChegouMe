@@ -3,6 +3,7 @@ package io.github.nikonytal.chegoume
 import android.content.Context
 import java.util.PriorityQueue
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.sqrt
 
 private class WalkGraph(context: Context) {
@@ -158,7 +159,14 @@ fun walkPath(context: Context, a: Pair<Double, Double>, b: Pair<Double, Double>)
     return try { g.path(a, b) } catch (e: Exception) { null } ?: listOf(a, b)
 }
 
+const val WALK_M_PER_MIN = 75.0
+const val WALK_DETOUR = 1.3
 private const val SHORT_WALK_MIN = 5
+
+fun walkBetween(a: Pair<Double, Double>, b: Pair<Double, Double>): Pair<Int, Int> {
+    val meters = (distanceMeters(a.first, a.second, b.first, b.second) * WALK_DETOUR).toInt()
+    return meters to ceil(meters / WALK_M_PER_MIN).toInt().coerceAtLeast(1)
+}
 
 fun shortWalk(walkMin: Int?): Boolean = walkMin != null && walkMin <= SHORT_WALK_MIN
 

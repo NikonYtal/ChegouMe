@@ -52,11 +52,11 @@ private const val WALK_MAX_M = 400.0
 private const val WALK_FAR_M = 900.0
 private const val LONG_WAIT_MIN = 30
 private const val ALIGHT_MAX_M = 350.0
-private const val WALK_M_PER_MIN = 75.0
-private const val WALK_DETOUR = 1.3
 private const val BUS_M_PER_MIN = 300.0
 private const val TRANSFER_WALK_M = 300.0
 private const val TRANSFER_WAIT_MIN = 6
+private const val MAX_TRANSFER_WAIT_MIN = 60
+private const val MAX_TRANSFERS = 8
 private const val AT_STOP_M = 30.0
 private const val MIN_SAVING_MIN = 5
 private const val MAX_BOARD_STOPS = 4
@@ -101,22 +101,27 @@ fun similarity(busRoute: String, headsign: String): Double {
     return 50.0 * ta.intersect(tb).size / max(1, ta.union(tb).size)
 }
 
-suspend fun planTrips(context: Context, stops: List<Stop>, dest: Stop, from: Pair<Double, Double>): Plan =
-    planTrips(Affects.openRoutes(context, stops), stops, dest, from, { id, bus, p -> isOnPattern(context, id, bus, p) }) { fetchBuses(context, it) }
+suspend fun planTrips(context: Context, stops: List<Stop>, dest: Stop, from: Pair<Double, Double>): Plan = withContext(Dispatchers.Default) {
+    planTrips(Affects.openRoutes(context, stops), stops, dest, from, { id, bus, p -> isOnPattern(context, id, bus, p) }, { theoreticalBuses(context, it, Int.MAX_VALUE) }) { fetchBuses(context, it) }
+}
 
 internal suspend fun planTrips(
     routes: List<RoutePattern>, stops: List<Stop>, dest: Stop, from: Pair<Double, Double>,
-    onPattern: (Int, Bus, RoutePattern) -> Boolean, fetch: suspend (Int) -> BusResult,
+    onPattern: (Int, Bus, RoutePattern) -> Boolean, scheduled: (Int) -> List<Bus>, fetch: suspend (Int) -> BusResult,
 ): Plan {
+    val planned = HashMap<Int, Map<Bus, List<Int>>>()
+    fun departures(stopId: Int, p: RoutePattern): List<Int> =
+        planned.getOrPut(stopId) { scheduled(stopId).groupBy({ it.copy(minutes = 0) }, { it.minutes }) }
+            .filterKeys { onPattern(stopId, it, p) }.values.flatten().sorted()
     val cache = HashMap<Int, BusResult?>()
     suspend fun buses(stopId: Int): BusResult? = cache.getOrPut(stopId) {
         try { fetch(stopId) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
     }
     var direct = planDirect(routes, stops, dest, from, WALK_MAX_M, onPattern, ::buses)
-    var transfers = planTransfers(routes, stops, dest, from, WALK_MAX_M, onPattern, ::buses)
+    var transfers = planTransfers(routes, stops, dest, from, WALK_MAX_M, onPattern, ::departures, ::buses)
     if ((direct + transfers).none { it.busMin <= LONG_WAIT_MIN }) {
         direct = (direct + planDirect(routes, stops, dest, from, WALK_FAR_M, onPattern, ::buses, WALK_MAX_M)).distinctBy { it.pattern to it.board.id }
-        transfers = transfers + planTransfers(routes, stops, dest, from, WALK_FAR_M, onPattern, ::buses, WALK_MAX_M)
+        transfers = transfers + planTransfers(routes, stops, dest, from, WALK_FAR_M, onPattern, ::departures, ::buses, WALK_MAX_M)
     }
     val bestDirect = direct.minOfOrNull { it.totalMin }
     val useful = transfers.filter { bestDirect == null || it.totalMin <= bestDirect - 3 }
@@ -182,7 +187,7 @@ private class TCand(
 
 private suspend fun planTransfers(
     all: List<RoutePattern>, stops: List<Stop>, dest: Stop, from: Pair<Double, Double>, reach: Double,
-    onPattern: (Int, Bus, RoutePattern) -> Boolean, buses: suspend (Int) -> BusResult?, beyond: Double = 0.0,
+    onPattern: (Int, Bus, RoutePattern) -> Boolean, departures: (Int, RoutePattern) -> List<Int>, buses: suspend (Int) -> BusResult?, beyond: Double = 0.0,
 ): List<TripOption> {
     val byId = stops.associateBy { it.id }
     val routes = all.filter { !isStaffLine(it.line) }
@@ -190,9 +195,7 @@ private suspend fun planTransfers(
         val k = cos(Math.toRadians(from.first)) * 111320.0
         val xy = HashMap<Int, DoubleArray>(byId.size * 2)
         for (s in stops) xy[s.id] = doubleArrayOf(s.lon * k, s.lat * 110540.0)
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val night = hour >= 23 || hour < 6
-        val toDest = routes.filter { night || !it.line.startsWith("N") }.mapNotNull { r ->
+        val toDest = routes.mapNotNull { r ->
             val near = stopsNear(r, dest, byId)
             if (near.isEmpty() || near.last().first == 0) null
             else r to List(near.last().first) { b -> bestAlight(r, b, near, dest, byId) }
@@ -230,26 +233,33 @@ private suspend fun planTransfers(
                 }
             }
         }
-        best.values.sortedBy { it.score }.take(8)
+        best.values.sortedBy { it.score }
     }
     val out = ArrayList<TripOption>()
     val boardsUsed = LinkedHashSet<Int>()
     for (c in cands) {
+        if (out.size == MAX_TRANSFERS) break
         val boardId = c.p1.stops[c.i].first
         if (boardId !in boardsUsed && boardsUsed.size >= MAX_BOARD_STOPS) continue
-        boardsUsed.add(boardId)
         val board = byId[boardId] ?: continue
         val alight = byId[c.p1.stops[c.a].first] ?: continue
         val board2 = byId[c.p2.stops[c.b].first] ?: continue
-        val res = buses(boardId) ?: continue
         val walkMin = if (c.walk1 < AT_STOP_M) 0 else ceil(c.walk1 * WALK_DETOUR / WALK_M_PER_MIN).toInt().coerceAtLeast(1)
+        val ride1 = ceil(max(0, c.p1.stops[c.a].second - c.p1.stops[c.i].second) / BUS_M_PER_MIN).toInt().coerceAtLeast(2)
+        val walk2 = ceil(c.walkAB * WALK_DETOUR / WALK_M_PER_MIN).toInt()
+        val leaves = departures(board2.id, c.p2)
+        val soonest = walkMin + ride1 + walk2
+        if (leaves.none { it in soonest..soonest + 3 * MAX_TRANSFER_WAIT_MIN }) continue
+        boardsUsed.add(boardId)
+        val res = buses(boardId) ?: continue
         val bus = res.buses.filter { onPattern(boardId, it, c.p1) }
             .sortedBy { it.minutes }.firstOrNull { it.minutes >= walkMin } ?: continue
-        val ride1 = ceil(max(0, c.p1.stops[c.a].second - c.p1.stops[c.i].second) / BUS_M_PER_MIN).toInt().coerceAtLeast(2)
+        val ready = bus.minutes + ride1 + walk2
+        val wait = (leaves.firstOrNull { it >= ready } ?: continue) - ready
+        if (wait > MAX_TRANSFER_WAIT_MIN) continue
         val a2 = c.alight
         val ride2 = ceil(max(0, a2.dist - c.p2.stops[c.b].second) / BUS_M_PER_MIN).toInt().coerceAtLeast(2)
-        val walk2 = ceil(c.walkAB * WALK_DETOUR / WALK_M_PER_MIN).toInt()
-        val tr = Transfer(c.p2, board2, a2.stop, c.p2.stops[c.b].second, a2.dist, c.walkAB.toInt(), walk2, TRANSFER_WAIT_MIN, ride2,
+        val tr = Transfer(c.p2, board2, a2.stop, c.p2.stops[c.b].second, a2.dist, c.walkAB.toInt(), walk2, wait, ride2,
             a2.walkM, a2.walkMin, if (a2.walkM > 0) dest else null)
         out.add(TripOption(c.p1, board, alight, c.p1.stops[c.i].second, c.p1.stops[c.a].second, c.walk1.toInt(), walkMin, bus.minutes, ride1, res.theoretical, from, tr))
     }

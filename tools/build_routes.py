@@ -1,6 +1,6 @@
 """Genera app/src/main/assets/rutas.json a partir del GTFS de Vigo (datos abiertos, ODC-BY):
-una entrada por "recorrido" (línea + sentido + trazado), con el trazado simplificado, el color oficial
-y la lista de paradas con su distancia a lo largo del trazado.
+una entrada por "recorrido" (línea + sentido + trazado), con el trazado simplificado ("p": lat, lon y metros,
+en enteros y como diferencia con el punto anterior) y las paradas con su distancia ("s": código, metros).
 
     python build_routes.py <carpeta_con_gtfs_descomprimido>
 """
@@ -69,10 +69,8 @@ for (rid, sid, direction, head), tid in trips.items():
         if a is not None: stp.append([a, int(round(dist))])
     out.append({
         "l": r["route_short_name"].strip(),
-        "n": r["route_long_name"].strip(),
         "h": head.strip(),
-        "c": "#" + (r["route_color"] or "D32F2F"),
-        "p": [[round(la, 5), round(lo, 5), int(round(d))] for la, lo, d in pts],
+        "p": [[round(la * 1e5), round(lo * 1e5), int(round(d))] for la, lo, d in pts],
         "s": stp,
     })
 seen, uniq = set(), []
@@ -80,6 +78,9 @@ for o in out:
     k = (o["l"], json.dumps(o["p"][:3] + o["p"][-3:]), tuple(x[0] for x in o["s"]))
     if k in seen: continue
     seen.add(k); uniq.append(o)
+for o in uniq:
+    o["p"] = [b - a for prev, cur in zip([[0, 0, 0]] + o["p"], o["p"]) for a, b in zip(prev, cur)]
+    o["s"] = [n for stop in o["s"] for n in stop]
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(uniq, f, ensure_ascii=False, separators=(",", ":"))
 print(len(uniq), "recorridos,", os.path.getsize(OUT) // 1024, "KB ->", os.path.normpath(OUT))
