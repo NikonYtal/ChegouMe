@@ -169,11 +169,11 @@ private fun Modifier.stubPaper(c: Color, stub: Dp) = drawBehind {
 
 @Composable
 private fun InkText(text: String, size: Float, modifier: Modifier = Modifier, bold: Boolean = false, lines: Int = 1, color: Color = INK, align: androidx.compose.ui.text.style.TextAlign? = null) =
-    Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size * 1.2f).sp, fontFamily = if (bold) JakartaBold else Jakarta, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+    Text(text, modifier, color = color, fontSize = size.sp, lineHeight = (size * 1.2f).sp, fontFamily = if (bold) TitleFont else TextFont, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
 @Composable
 private fun Minutes(b: Bus, theoretical: Boolean, big: Float, go: Boolean = true) {
-    val style = LocalTextStyle.current.copy(color = INK, fontSize = big.sp, lineHeight = (big * 1.1f).sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+    val style = LocalTextStyle.current.copy(color = INK, fontSize = big.sp, lineHeight = (big * 1.1f).sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
     when {
         b.minutes < 1 && !theoretical -> NowText(INK, style)
         b.minutes >= 60 -> InkText((if (theoretical) "~" else "") + "${b.minutes / 60} h ${b.minutes % 60}", minOf(big, 24f), bold = true)
@@ -187,7 +187,7 @@ private fun Minutes(b: Bus, theoretical: Boolean, big: Float, go: Boolean = true
 @Composable
 fun BilleteFavorites(stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap: (Stop) -> Unit, onRemove: (Stop) -> Unit, onAdd: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = barZone() + 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item(key = "titulo") { Text("Favoritos", Modifier.padding(start = 2.dp, top = 10.dp).semantics { heading() }, color = Color.White, fontSize = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold) }
+        item(key = "titulo") { Text("Favoritos", Modifier.padding(start = 2.dp, top = 10.dp).semantics { heading() }, color = Color.White, fontSize = 28.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold) }
         if (stops.isEmpty()) item(key = "vacio") { InkText("Abre una parada y pulsa el corazón para tenerla aquí, con sus próximos buses.", 17f, lines = 4, color = Color.White) }
         itemsIndexed(stops, key = { _, s -> s.id }) { i, s -> Bono(i, s, Modifier.animateItem().cascade(1, i), { onOpen(s) }, { onShowMap(s) }, { onRemove(s) }) }
         item(key = "otra") {
@@ -205,15 +205,15 @@ fun BilleteFavorites(stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap: (Stop
 private fun Bono(i: Int, stop: Stop, modifier: Modifier, onOpen: () -> Unit, onShowMap: () -> Unit, onRemove: () -> Unit) {
     val w = watchStop(stop.id, Motion.shown == 1, ahead = true); val keep = rememberKeep(stop.id, onRemove)
     val torn = rememberTorn(); val scope = rememberCoroutineScope(); val calm = Motion.calm(LocalContext.current); val key = "bono:${stop.id}"
-    val (street, detail) = remember(stop.id) { splitName(stop.name) }
+    val (title, sub) = remember(stop.id, streetFirst) { stopTitle(stop, ", ") }
     val c = bonoOf(stop.id, i); val cut = remember { floatArrayOf(0f) }
     Column(modifier.fillMaxWidth().torn(torn, key).clickable(onClickLabel = "Abrir la parada") { scope.launch { torn.rip(calm, Tear.Kind.Bono, cut[0], key, onOpen) } }.drawBehind {
         val y = cut[0]; sheet(c, listOf(Offset(0f, y), Offset(size.width, y))); dash(Offset(13.dp.toPx(), y), Offset(size.width - 11.dp.toPx(), y))
     }) {
         Row(Modifier.onGloballyPositioned { cut[0] = it.size.height.toFloat() }.heightIn(min = 74.dp).padding(start = 16.dp, end = 6.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                InkText(street, 20f, bold = true, lines = 2)
-                InkText("Parada ${stop.id}" + (detail?.let { ", $it" } ?: ""), 14.5f)
+                InkText(title, 20f, bold = true, lines = 2)
+                InkText(sub, 14.5f)
             }
             IconTap(TAB_ICONS[2], "Ver en el mapa", INK, 23, onClick = onShowMap)
             Box(Modifier.size(44.dp).clip(CircleShape).clickable { keep.value = !keep.value }.semantics { contentDescription = if (keep.value) "Quitar de favoritos" else "Dejar en favoritos" }, contentAlignment = Alignment.Center) { HeartIcon(keep.value, INK) }
@@ -226,7 +226,7 @@ private fun Bono(i: Int, stop: Stop, modifier: Modifier, onOpen: () -> Unit, onS
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 104.dp)) {
                     list.take(3).forEachIndexed { k, b ->
                         Column(Modifier.weight(1f).fillMaxHeight().drawBehind { if (k > 0) dash(Offset(0f, 9.dp.toPx()), Offset(0f, size.height - 7.dp.toPx())) }.padding(top = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            InkText(b.line, 18f, bold = true)
+                            LineText(b.line, INK, 18f)
                             Minutes(b, w.theoretical, 38f)
                         }
                     }
@@ -240,17 +240,17 @@ private fun Bono(i: Int, stop: Stop, modifier: Modifier, onOpen: () -> Unit, onS
 @Composable
 fun StopTicket(i: Int, stop: Stop, from: Pair<Double, Double>?, onClick: () -> Unit) {
     val torn = rememberTorn(); val scope = rememberCoroutineScope(); val calm = Motion.calm(LocalContext.current); val key = "parada:${stop.id}"
-    val (street, detail) = remember(stop.id) { splitName(stop.name) }
+    val (title, sub) = remember(stop.id, streetFirst) { stopTitle(stop, ", ") }
     val stub = 96.dp; val c = bonoOf(stop.id, i); val px = with(androidx.compose.ui.platform.LocalDensity.current) { stub.toPx() }
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).torn(torn, key).clickable(onClickLabel = "Abrir la parada") { scope.launch { torn.rip(calm, Tear.Kind.Stop, torn.at.width - px, key, onClick) } }.stubPaper(c, stub),
     ) {
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 10.dp, top = 13.dp, bottom = 14.dp)) {
-            InkText("${stop.id}", 23f, bold = true)
-            InkText(street + (detail?.let { ", $it" } ?: ""), 16f, lines = 2)
+            InkText(title, if (streetFirst) 19f else 23f, bold = true, lines = 2)
+            InkText(sub, 16f, lines = 2)
             if (stop.lines.isNotEmpty()) Row(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val show = if (stop.lines.size <= 5) stop.lines else stop.lines.take(4)
-                show.forEach { l -> Box(Modifier.widthIn(min = 38.dp).height(27.dp).background(Color(0xB0FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { InkText(l, 14f, bold = true) } }
+                show.forEach { l -> Box(Modifier.widthIn(min = 38.dp).height(27.dp).background(Color(0xB0FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { LineText(l, INK, 14f) } }
                 if (show.size < stop.lines.size) InkText("+${stop.lines.size - show.size}", 14f, bold = true)
             }
         }
@@ -262,12 +262,13 @@ fun StopTicket(i: Int, stop: Stop, from: Pair<Double, Double>?, onClick: () -> U
 
 @Composable
 fun BilleteHeader(stop: Stop, status: String, favorite: Boolean, grabber: Boolean, onFavorite: () -> Unit, onClose: () -> Unit, onStreet: () -> Unit) {
+    val (title, sub) = stopHeader(stop, status.replaceFirstChar { it.lowercase() }, ", ")
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp)) {
         if (grabber) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp).size(38.dp, 5.dp).clip(CircleShape).background(Color(0x99FFFFFF)))
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 4.dp)) {
-                Text(stop.name, Modifier.semantics { heading() }, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                InkText("Parada ${stop.id}, ${status.replaceFirstChar { it.lowercase() }}", 15f, Modifier.padding(top = 2.dp), color = Color(0xFFCFE5E6))
+                Text(title, Modifier.semantics { heading() }, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                InkText(sub, 15f, Modifier.padding(top = 2.dp), color = Color(0xFFCFE5E6), lines = 2)
                 InkText("Ver la calle en Maps", 15f, Modifier.clickable(onClick = onStreet).padding(vertical = 6.dp), bold = true, color = floatAccent())
             }
             Box(Modifier.size(46.dp).clip(CircleShape).clickable(onClick = onFavorite).semantics { contentDescription = if (favorite) "Quitar de favoritos" else "Añadir a favoritos" }, contentAlignment = Alignment.Center) { HeartIcon(favorite, Color.White) }
@@ -295,7 +296,7 @@ fun BusTicket(stopId: Int, index: Int, bus: Bus, next: Bus?, theoretical: Boolea
             ) {
                 Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 11.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        InkText(bus.line, if (big) 40f else 23f, bold = true)
+                        LineText(bus.line, INK, if (big) 40f else 23f)
                         if (alerts.isNotEmpty()) Box(
                             Modifier.padding(start = 8.dp).size(44.dp, if (big) 44.dp else 32.dp).clip(CircleShape).clickable { why = !why }.semantics { contentDescription = "Aviso en la línea ${bus.line}: ${alerts.first().title}" },
                             contentAlignment = Alignment.Center,
@@ -328,7 +329,7 @@ fun BilleteBubble(res: BusResult, id: Int, onClick: () -> Unit) {
                 val p = Path.combine(PathOperation.Difference, Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(3.dp.toPx()))) }, Path().apply { holes.forEach { addOval(Rect(it, r)) } })
                 drawPath(p, c); drawPath(p, INK, style = Stroke(1.8.dp.toPx()))
             }.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                InkText(b.line, 16f, bold = true)
+                LineText(b.line, INK, 16f)
                 Canvas(Modifier.padding(horizontal = 7.dp).width(2.dp).fillMaxHeight()) { dash(Offset(size.width / 2, 5.dp.toPx()), Offset(size.width / 2, size.height)) }
                 RollText(if (b.minutes < 1 && !res.rough) "Ya" else (if (res.rough) "~" else "") + b.minutes, Modifier.widthIn(min = 26.dp)) { InkText(it, 21f, bold = true) }
             }
@@ -341,7 +342,7 @@ fun BilleteRouteTop(r: ActiveRoute, onClose: () -> Unit) {
     val foot = r.pattern.line.isEmpty(); val second = r.second
     val c = if (foot) paperOf(BONOS[2]) else ticketOf(r.pattern.line)
     Row(Modifier.fillMaxWidth().drawBehind { sheet(c, listOf(Offset(0f, size.height), Offset(size.width, size.height))); dash(Offset(13.dp.toPx(), size.height - 1.dp.toPx()), Offset(size.width - 11.dp.toPx(), size.height - 1.dp.toPx())) }.padding(start = 16.dp, end = 4.dp, top = 9.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (foot) WalkIcon(INK, 30.dp) else InkText(r.pattern.line + (second?.let { " + ${it.pattern.line}" } ?: ""), 32f, bold = true)
+        if (foot) WalkIcon(INK, 30.dp) else LineText(r.pattern.line + (second?.let { " + ${it.pattern.line}" } ?: ""), INK, 32f)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             InkText(if (foot) "A pie" else if (second != null) "Cambias en la parada ${r.destStop?.id}" else niceHeadsign(r.pattern.headsign), 17f, bold = true, lines = 2)
             InkText(

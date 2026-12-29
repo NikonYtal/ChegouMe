@@ -193,7 +193,7 @@ fun DesignBar(labels: List<String>, current: Int, enabled: Boolean, modifier: Mo
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (billete) 5.dp else 8.dp),
                 ) {
                     PathIcon(if (sel) TAB_ICONS_FILLED[i] else TAB_ICONS[i], icon, 24.dp)
-                    Text(label, color = text, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = if (sel) JakartaBold else Jakarta, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+                    Text(label, color = text, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = if (sel) TitleFont else TextFont, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -204,7 +204,7 @@ fun DesignBar(labels: List<String>, current: Int, enabled: Boolean, modifier: Mo
 fun DesignPicker(modifier: Modifier = Modifier, onPick: (Design) -> Unit) {
     val ink = floatInk()
     Column(modifier.fillMaxWidth()) {
-        Text("Diseño", Modifier.padding(start = 4.dp).semantics { heading() }, color = ink, fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+        Text("Diseño", Modifier.padding(start = 4.dp).semantics { heading() }, color = ink, fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (d in Design.entries) {
                 val sel = d == design; val shape = corner(20)
@@ -214,7 +214,7 @@ fun DesignPicker(modifier: Modifier = Modifier, onPick: (Design) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Canvas(Modifier.fillMaxWidth().height(138.dp).clip(corner(13))) { sample(d) }
-                    Text(d.label, Modifier.padding(top = 9.dp, bottom = 3.dp), color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(d.label, Modifier.padding(top = 9.dp, bottom = 3.dp), color = ink, fontSize = 15.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

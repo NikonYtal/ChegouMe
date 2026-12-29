@@ -52,4 +52,5 @@ El **código** está bajo licencia [MIT](LICENSE). Los datos y recursos incluido
 | Fotos de calles (`calle_*.webp`), recortadas y difuminadas | EAPI y lolailo / Mapillary | CC BY-SA 4.0 |
 | Iconos | [Phosphor](https://phosphoricons.com) | MIT |
 | Lector de códigos QR | [ZXing](https://github.com/zxing/zxing) | Apache 2.0 |
+| Letra Kanit | [Kanit](https://github.com/cadsondemak/kanit) | OFL 1.1 |
 | Letra Plus Jakarta Sans | [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) | OFL 1.1 |

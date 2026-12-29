@@ -119,7 +119,7 @@ private fun Main(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMod
     var saver by remember { mutableStateOf(prefs.getString("ahorro", "Auto") ?: "Auto") }
     val ink = floatInk(); val muted = mutedInk()
     Column(Modifier.fillMaxSize().then(if (design == Design.Ria) Modifier.riaBack(sceneClock(active)) else Modifier).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Ajustes", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = ink, fontSize = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+        Text("Ajustes", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = ink, fontSize = 28.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
 
         DesignPicker(Modifier.padding(top = if (design == Design.Ria) 116.dp else 2.dp).cascade(0, 0), onDesign)
 
@@ -127,10 +127,10 @@ private fun Main(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMod
             ThemePreview(themeMode, Modifier.fillMaxSize())
             Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(0f to cardColor().copy(alpha = 0.94f), 0.5f to cardColor().copy(alpha = 0.78f), 1f to cardColor().copy(alpha = 0f))))
             Column(Modifier.fillMaxSize().padding(16.dp)) {
-                Text("Apariencia", Modifier.semantics { heading() }, color = ink, fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                Text("Apariencia", Modifier.semantics { heading() }, color = ink, fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
                 Text(
                     when (themeMode) { ThemeMode.System -> "Como tu móvil"; ThemeMode.Light -> "Siempre claro"; ThemeMode.Dark -> "Siempre oscuro" },
-                    color = muted, fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold,
+                    color = muted, fontSize = 13.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.weight(1f))
                 Segments(
@@ -140,8 +140,33 @@ private fun Main(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMod
             }
         }
 
+        Row(
+            Modifier.cascade(0, 2).fillMaxWidth().clip(corner(24)).background(cardColor()).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                Text("Paradas", Modifier.semantics { heading() }, color = ink, fontSize = 15.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
+                Text("Qué se ve en grande", color = muted, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold)
+            }
+            Box(Modifier.width(174.dp)) {
+                Segments(listOf("Calle", "Número"), if (streetFirst) 0 else 1, track = ink.copy(alpha = 0.08f), thumb = brandOr(Color(0xFF2A68DC)), on = Color.White, off = muted) {
+                    streetFirst = it == 0; Settings(ctx).streetFirst = streetFirst
+                }
+            }
+        }
+
+        Column(Modifier.cascade(0, 3).fillMaxWidth().clip(corner(24)).background(cardColor()).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+            Column(Modifier.padding(start = 4.dp, bottom = 10.dp)) {
+                Text("Letra", Modifier.semantics { heading() }, color = ink, fontSize = 15.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
+                Text(lettering.hint, color = muted, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold)
+            }
+            Segments(Lettering.entries.map { it.label }, lettering.ordinal, track = ink.copy(alpha = 0.08f), thumb = brandOr(Color(0xFF2A68DC)), on = Color.White, off = muted) {
+                lettering = Lettering.entries[it]; Settings(ctx).lettering = lettering
+            }
+        }
+
         val green by animateColorAsState(if (saver == "Off") Color(0xFF56617C) else Color(0xFF17774A), tween(320), label = "ahorro")
-        Column(Modifier.cascade(0, 2).fillMaxWidth().clip(corner(28)).background(green).padding(16.dp)) {
+        Column(Modifier.cascade(0, 4).fillMaxWidth().clip(corner(28)).background(green).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val tip = remember { Animatable(0f) }
                 val first = remember { booleanArrayOf(true) }
@@ -152,10 +177,10 @@ private fun Main(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMod
                 IconBox(I_LEAF, Color(0x2BFFFFFF), 42, Modifier.graphicsLayer { rotationZ = tip.value })
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Ahorro de batería", Modifier.semantics { heading() }, color = Color.White, fontSize = 17.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                    Text("Ahorro de batería", Modifier.semantics { heading() }, color = Color.White, fontSize = 17.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
                     Text(
                         when (saver) { "On" -> "Mapa más sencillo, sin adornos"; "Off" -> "Todos los efectos, siempre"; else -> "Solo cuando tu móvil lo necesita" },
-                        color = Color(0xFFE6F3EC), fontSize = 13.sp, lineHeight = 17.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFE6F3EC), fontSize = 13.sp, lineHeight = 17.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -166,21 +191,21 @@ private fun Main(themeMode: ThemeMode, active: Boolean, onThemeChange: (ThemeMod
         }
 
         Row(
-            Modifier.cascade(0, 3).fillMaxWidth().heightIn(min = 74.dp).clip(corner(24)).background(if (design == Design.Classic) Color(0xFF2358C4) else cardColor()).padding(16.dp),
+            Modifier.cascade(0, 5).fillMaxWidth().heightIn(min = 74.dp).clip(corner(24)).background(if (design == Design.Classic) Color(0xFF2358C4) else cardColor()).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconBox(I_CLOCK, if (design == Design.Classic) Color(0x2BFFFFFF) else brandOr(Color.White), 42)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Horarios guardados", color = if (design == Design.Classic) Color(0xFFE2EBFF) else muted, fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
-                Text(Schedule.label, color = if (design == Design.Classic) Color.White else ink, fontSize = 17.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                Text("Horarios guardados", color = if (design == Design.Classic) Color(0xFFE2EBFF) else muted, fontSize = 13.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold)
+                Text(Schedule.label, color = if (design == Design.Classic) Color.White else ink, fontSize = 17.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
             }
-            Text("Para cuando\nno hay conexión", color = if (design == Design.Classic) Color(0xFFE2EBFF) else muted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            Text("Para cuando\nno hay conexión", color = if (design == Design.Classic) Color(0xFFE2EBFF) else muted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
 
         val web = androidx.compose.ui.platform.LocalUriHandler.current; val context = LocalContext.current
-        LinkRow(4, I_DATA, brandOr(Color(0xFF6A5AE0)), "Datos y licencias", "De dónde sale lo que ves") { creditsOpen = true }
-        LinkRow(5, I_GITHUB, brandOr(Color(0xFF24292F)), "GitHub", "Código y novedades de ChegouMe") {
+        LinkRow(6, I_DATA, brandOr(Color(0xFF6A5AE0)), "Datos y licencias", "De dónde sale lo que ves") { creditsOpen = true }
+        LinkRow(7, I_GITHUB, brandOr(Color(0xFF24292F)), "GitHub", "Código y novedades de ChegouMe") {
             runCatching { web.openUri("https://github.com/NikonYtal/ChegouMe") }
                 .onFailure { android.widget.Toast.makeText(context, "No hay ningún navegador para abrir GitHub", android.widget.Toast.LENGTH_SHORT).show() }
         }
@@ -197,8 +222,8 @@ private fun LinkRow(step: Int, icon: String, bg: Color, title: String, text: Str
         IconBox(icon, bg, 42)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = floatInk(), fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
-            Text(text, color = mutedInk(), fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
+            Text(title, color = floatInk(), fontSize = 15.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
+            Text(text, color = mutedInk(), fontSize = 13.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold)
         }
         PathIcon(I_NEXT, mutedInk(), 16.dp)
     }
@@ -226,7 +251,7 @@ private fun Segments(
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (icon != null) { icon(i, tint, i == current); Spacer(Modifier.width(7.dp)) }
-                    Text(label, color = tint, fontSize = 13.5.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(label, color = tint, fontSize = 13.5.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -318,9 +343,9 @@ private fun Credits() {
     val ink = floatInk(); val muted = mutedInk()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Datos y licencias", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = ink, fontSize = 28.sp, lineHeight = 34.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+            Text("Datos y licencias", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = ink, fontSize = 28.sp, lineHeight = 34.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
             for ((title, text) in CREDITS) Column(Modifier.fillMaxWidth().clip(corner(24)).background(cardColor()).padding(16.dp)) {
-                Text(title, color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                Text(title, color = ink, fontSize = 15.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
                 Text(text, Modifier.padding(top = 4.dp), color = muted, fontSize = 14.sp, lineHeight = 20.sp)
             }
             Spacer(Modifier.height(64.dp))
@@ -330,7 +355,7 @@ private fun Credits() {
             Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = barZone() + 12.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(brandOr(Color(0xFF2A68DC)))
                 .clickable { creditsOpen = false }.height(52.dp).padding(horizontal = 26.dp),
             contentAlignment = Alignment.Center,
-        ) { Text("Volver", color = Color.White, fontSize = 15.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold) }
+        ) { Text("Volver", color = Color.White, fontSize = 15.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -338,5 +363,5 @@ private val CREDITS = listOf(
     "Tiempos de los buses" to "Se consultan directamente a Vitrasa desde tu móvil. Si Vitrasa no responde o no hay conexión, se usa el horario guardado, que son datos abiertos del Concello de Vigo (ODC-BY). Se renueva solo cada semana desde el GitHub de ChegouMe.",
     "Paradas y avisos" to "Paradas y cortes de tráfico: datos abiertos del Concello de Vigo (ODC-BY, datos.vigo.org). Accidentes y carreteras: DGT (nap.dgt.es). Avisos de líneas: Vitrasa.",
     "Mapa" to "© OpenStreetMap contributors (ODbL). Teselas de OpenFreeMap con datos de OpenMapTiles: Vigo va incluido en la app, del 14 dic 2026, y el resto se descarga al moverte. Motor: MapLibre Native. Calles para las rutas a pie: OpenStreetMap.",
-    "Imágenes y letra" to "Fotos de calles de Vigo: EAPI y lolailo / Mapillary (CC BY-SA 4.0), recortadas y difuminadas. Iconos: Phosphor (MIT). Lector de QR: ZXing (Apache 2.0). Letra: Plus Jakarta Sans (OFL).",
+    "Imágenes y letra" to "Fotos de calles de Vigo: EAPI y lolailo / Mapillary (CC BY-SA 4.0), recortadas y difuminadas. Iconos: Phosphor (MIT). Lector de QR: ZXing (Apache 2.0). Letras: Kanit y Plus Jakarta Sans (OFL). La de puntos es propia.",
 )

@@ -30,7 +30,7 @@ private const val BUSES_LAYER = "vigobus-live-buses-layer"
 private const val ICON_LIVE_BUS = "icon-live-bus"
 private const val BUSES_DOT_LAYER = "vigobus-live-buses-dot"
 var mapTouched = false
-private var busSkin: Pair<String?, Boolean>? = null
+private var busSkin: Triple<String?, Boolean, Lettering>? = null
 
 private fun pointAt(pts: List<Triple<Double, Double, Int>>, d: Double): Pair<Double, Double>? {
     if (pts.isEmpty()) return null
@@ -146,12 +146,13 @@ fun RouteBuses(map: MapLibreMap?, route: ActiveRoute?, dark: Boolean, head: Floa
             lifecycle.awaitMap()
             val st = mp.style
             if (st != null) {
-                if (busSkin != (skin to lite)) {
-                    listOf(BUSES_LAYER, BUSES_DOT_LAYER).forEach { st.removeLayer(it) }; st.removeSource(BUSES_SOURCE); busSkin = skin to lite
+                val wear = Triple(skin, lite, lettering)
+                if (busSkin != wear) {
+                    listOf(BUSES_LAYER, BUSES_DOT_LAYER).forEach { st.removeLayer(it) }; st.removeSource(BUSES_SOURCE); busSkin = wear
                 }
                 if (st.getSource(BUSES_SOURCE) == null) {
                     if (lite) st.addImage(ICON_LIVE_BUS, busIcon(40f * density, skin?.let { routeHex(it, dark) } ?: "#F57C00"))
-                    else for (b in 0 until BUS_HEADINGS) st.addImage("bus3d-$b", busSprite(b, busSize, line = skin))
+                    else for (b in 0 until BUS_HEADINGS) st.addImage("bus3d-$b", busSprite(context, b, busSize, line = skin))
                     added.clear()
                     st.addSource(GeoJsonSource(BUSES_SOURCE, FeatureCollection.fromFeatures(emptyList<Feature>())))
                     if (!lite) st.addLayer(CircleLayer(BUSES_DOT_LAYER, BUSES_SOURCE).withProperties(
@@ -195,7 +196,7 @@ fun RouteBuses(map: MapLibreMap?, route: ActiveRoute?, dark: Boolean, head: Floa
                 for (b in fleet.buses.asReversed()) if (b.visible && b !in waiting) smoothPt(b.d)?.let { (la, lo) ->
                     var bucket = toBucket(angleAt(b.d))
                     if (b.braking && !lite) {
-                        if (added.add(bucket)) st.addImage("bus3d-${bucket + BUS_HEADINGS}", busSprite(bucket, busSize, braking = true, line = skin))
+                        if (added.add(bucket)) st.addImage("bus3d-${bucket + BUS_HEADINGS}", busSprite(context, bucket, busSize, braking = true, line = skin))
                         bucket += BUS_HEADINGS
                     }
                     feats.add(Feature.fromGeometry(Point.fromLngLat(lo, la)).also {

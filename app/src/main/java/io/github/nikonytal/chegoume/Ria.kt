@@ -1,7 +1,6 @@
 package io.github.nikonytal.chegoume
 
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,7 +83,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.res.ResourcesCompat
 import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.abs
@@ -149,20 +147,13 @@ class Road {
     }
 }
 
-object SceneText {
-    private var face: Typeface? = null
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    fun ready(c: android.content.Context) {
-        if (face != null) return
-        face = runCatching { ResourcesCompat.getFont(c, R.font.jakarta) }.getOrNull() ?: Typeface.DEFAULT_BOLD
-        paint.typeface = face; if (android.os.Build.VERSION.SDK_INT >= 26) paint.fontVariationSettings = "'wght' 800"
-    }
-    fun with(size: Float, color: Int): Paint = paint.apply {
-        textSize = size; this.color = color
-    }
-}
+private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
-fun DrawScope.word(s: String, x: Float, y: Float, size: Float, c: Color) = drawIntoCanvas { it.nativeCanvas.drawText(s, x, y, SceneText.with(size, c.toArgb())) }
+private fun DrawScope.lineSign(line: String, y: Float, c: Color) = drawIntoCanvas {
+    val dots = lettering == Lettering.Dots
+    linePaint.textSize = if (dots) (if (line.length > 3) 11f else 14f) else if (line.length > 3) 12f else 14.5f; linePaint.color = c.toArgb()
+    it.nativeCanvas.drawText(line, 0f, y + if (dots) linePaint.textSize * 0.49f else 5f, linePaint)
+}
 
 fun DrawScope.dpScene(block: DrawScope.(Float, Float) -> Unit) {
     val d = density; val w = size.width / d; val h = size.height / d
@@ -186,7 +177,7 @@ private fun DrawScope.sideBus(line: String, x: Float, y: Float, a: Float, j: Int
     val h = if (t == 0f) 0f else abs(sin(t * 9 + j * 1.7f)) * 1.1f; val c = colorFor(line)
     drawRoundRect(Color.White, Offset(-22f, -30f - h), Size(44f, 27f), CornerRadius(7f)); drawRoundRect(c, Offset(-20f, -28f - h), Size(40f, 23f), CornerRadius(5f))
     wheel(-11f, -4f, 4.6f, t); wheel(11f, -4f, 4.6f, t)
-    word(line, 0f, -11.5f - h, if (line.length > 3) 12f else 14.5f, inkOn(c))
+    lineSign(line, -16.5f - h, inkOn(c))
 }
 
 private fun DrawScope.road(r: Ridge, road: Road, t: Float, w: Float, k: Float, pole: Color) {
@@ -232,7 +223,7 @@ private fun rememberRoad(buses: List<Bus>, t: FloatState): Road {
     val road = remember { Road() }
     LaunchedEffect(buses) { road.update(buses, t.floatValue) }
     val ctx = LocalContext.current
-    remember { SceneText.ready(ctx); 0 }
+    remember(lettering) { LineInk.set(linePaint, ctx); 0 }
     return road
 }
 
@@ -262,7 +253,7 @@ private fun Modifier.hillFloor(state: LazyListState, color: (Int) -> Color): Mod
 private fun SeaTop(title: String, t: FloatState) {
     val ink = riaInk()
     Box(Modifier.fillMaxWidth().height(130.dp).clipToBounds().drawBehind { dpScene { w, h -> skyline(ink, t.floatValue, w, 88f, h + 1f, Offset(w - 50f, 34f)) } }) {
-        Text(title, Modifier.padding(start = 20.dp, top = 10.dp).semantics { heading() }, color = floatInk(), fontSize = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.padding(start = 20.dp, top = 10.dp).semantics { heading() }, color = floatInk(), fontSize = 28.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -274,7 +265,7 @@ fun RiaFavorites(page: Int, stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap
         item(key = "titulo") { SeaTop("Favoritos", t) }
         if (stops.isEmpty()) item(key = "vacio") {
             HillRow(0, emptyList(), t, Modifier, onAdd, "Buscar una parada") { c ->
-                Text("Abre una parada y pulsa el corazón para tenerla aquí, con sus próximos buses.", Modifier.padding(end = 8.dp), color = c, fontSize = 17.sp, lineHeight = 24.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
+                Text("Abre una parada y pulsa el corazón para tenerla aquí, con sus próximos buses.", Modifier.padding(end = 8.dp), color = c, fontSize = 17.sp, lineHeight = 24.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold)
             }
         }
         itemsIndexed(stops, key = { _, s -> s.id }) { i, s -> FavHill(i, s, t, Modifier.animateItem(), { onOpen(s) }, { onShowMap(s) }, { onRemove(s) }) }
@@ -285,7 +276,7 @@ fun RiaFavorites(page: Int, stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PathIcon(ICON_PLUS, floatInk(), 18.dp); Spacer(Modifier.width(9.dp))
-                    Text(if (stops.isEmpty()) "Buscar una parada" else "Añadir otra parada", color = floatInk(), fontSize = 16.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                    Text(if (stops.isEmpty()) "Buscar una parada" else "Añadir otra parada", color = floatInk(), fontSize = 16.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -295,13 +286,13 @@ fun RiaFavorites(page: Int, stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap
 @Composable
 private fun FavHill(i: Int, stop: Stop, t: FloatState, modifier: Modifier, onOpen: () -> Unit, onShowMap: () -> Unit, onRemove: () -> Unit) {
     val w = watchStop(stop.id, Motion.shown == 1, ahead = true); val keep = rememberKeep(stop.id, onRemove)
-    val (street, detail) = remember(stop.id) { splitName(stop.name) }
+    val (title, sub) = remember(stop.id, streetFirst) { stopTitle(stop, ", ") }
     HillRow(i, w.buses.orEmpty(), t, modifier, onOpen, "Abrir la parada") { c ->
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(street, color = c, fontSize = 20.sp, lineHeight = 24.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("Parada ${stop.id}" + (detail?.let { ", $it" } ?: ""), color = c, fontSize = 15.sp, fontFamily = Jakarta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = c, fontSize = 20.sp, lineHeight = 24.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(sub, color = c, fontSize = 15.sp, fontFamily = TextFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconTap(TAB_ICONS[2], "Ver en el mapa", c, 23, onClick = onShowMap)
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable { keep.value = !keep.value }.semantics { contentDescription = if (keep.value) "Quitar de favoritos" else "Dejar en favoritos" }, contentAlignment = Alignment.Center) { HeartIcon(keep.value, c) }
@@ -309,18 +300,29 @@ private fun FavHill(i: Int, stop: Stop, t: FloatState, modifier: Modifier, onOpe
             Spacer(Modifier.height(8.dp))
             val list = w.buses
             when {
-                list == null -> Text(if (w.failed) "Sin conexión, líneas " + stop.lines.joinToString(", ") else "Cargando…", color = c, fontSize = 16.sp, fontFamily = Jakarta)
-                list.isEmpty() -> Text("No hay buses previstos ahora mismo", color = c, fontSize = 16.sp, fontFamily = Jakarta)
+                list == null -> Text(if (w.failed) "Sin conexión, líneas " + stop.lines.joinToString(", ") else "Cargando…", color = c, fontSize = 16.sp, fontFamily = TextFont)
+                list.isEmpty() -> Text("No hay buses previstos ahora mismo", color = c, fontSize = 16.sp, fontFamily = TextFont)
                 else -> list.sortedBy { it.minutes }.take(2).forEach { b ->
                     Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(minutesText(b, w.theoretical), Modifier.width(82.dp), color = c, fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("${b.line} a ${niceHeadsign(b.route)}", Modifier.weight(1f).padding(end = 8.dp), color = c, fontSize = 16.sp, fontFamily = Jakarta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(minutesText(b, w.theoretical), Modifier.width(82.dp), color = c, fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(lineTo(b), Modifier.weight(1f).padding(end = 8.dp), color = c, fontSize = 16.sp, fontFamily = TextFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            w.note?.takeIf { !list.isNullOrEmpty() }?.let { Text(it, color = c, fontSize = 13.5.sp, fontFamily = Jakarta) }
+            w.note?.takeIf { !list.isNullOrEmpty() }?.let { Text(it, color = c, fontSize = 13.5.sp, fontFamily = TextFont) }
         }
     }
+}
+
+private fun androidx.compose.ui.text.AnnotatedString.Builder.appendLine(line: String, size: Float) {
+    pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = LineFont, fontWeight = FontWeight.Bold, fontSize = size.sp)); append(line); pop()
+}
+
+private fun lineTo(b: Bus) = androidx.compose.ui.text.buildAnnotatedString { appendLine(b.line, if (lettering == Lettering.Dots) 13f else 16f); append(" a ${niceHeadsign(b.route)}") }
+
+private fun lineList(lines: List<String>) = androidx.compose.ui.text.buildAnnotatedString {
+    append("Líneas ")
+    lines.forEachIndexed { i, l -> if (i > 0) append(if (lettering == Lettering.Dots) "  " else ", "); appendLine(l, if (lettering == Lettering.Dots) 12.5f else 14.5f) }
 }
 
 fun minutesText(b: Bus, theoretical: Boolean) = if (b.minutes < 1 && !theoretical) "Ya" else (if (theoretical) "~" else "") + spanText(b.minutes)
@@ -337,15 +339,15 @@ fun rememberKeep(id: Int, onRemove: () -> Unit): androidx.compose.runtime.Mutabl
 fun StopHill(i: Int, stop: Stop, from: Pair<Double, Double>?, t: FloatState, live: Boolean, onClick: () -> Unit) {
     val on = live && Motion.shown == 3
     val w = watchStop(stop.id, on, 60_000)
-    val (street, detail) = remember(stop.id) { splitName(stop.name) }
+    val (title, sub) = remember(stop.id, streetFirst) { stopTitle(stop, ", ") }
     HillRow(i, if (live) w.buses.orEmpty() else emptyList(), t, Modifier, onClick, "Abrir la parada") { c ->
         Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text("Parada ${stop.id}", color = c, fontSize = 21.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
-                Text(street + (detail?.let { ", $it" } ?: ""), color = c, fontSize = 16.sp, lineHeight = 21.sp, fontFamily = Jakarta, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("Líneas " + stop.lines.joinToString(", "), Modifier.padding(top = 3.dp), color = c, fontSize = 14.5.sp, fontFamily = Jakarta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = c, fontSize = 20.sp, lineHeight = 24.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = c, fontSize = 16.sp, lineHeight = 21.sp, fontFamily = TextFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(lineList(stop.lines), Modifier.padding(top = 3.dp), color = c, fontSize = 14.5.sp, fontFamily = TextFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (from != null) Text(metersText(distanceMeters(from.first, from.second, stop.lat, stop.lon).toInt()), Modifier.padding(start = 12.dp, top = 2.dp), color = c, fontSize = 17.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+            if (from != null) Text(metersText(distanceMeters(from.first, from.second, stop.lat, stop.lon).toInt()), Modifier.padding(start = 12.dp, top = 2.dp), color = c, fontSize = 17.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -353,6 +355,7 @@ fun StopHill(i: Int, stop: Stop, from: Pair<Double, Double>?, t: FloatState, liv
 @Composable
 fun RiaHeader(stop: Stop, status: String, buses: List<Bus>, favorite: Boolean, grabber: Boolean, onFavorite: () -> Unit, onClose: () -> Unit, onStreet: () -> Unit) {
     val ink = riaInk(); val t = sceneClock(true); val road = rememberRoad(buses, t); val calm = Motion.calm(LocalContext.current)
+    val (title, sub) = stopHeader(stop, status.replaceFirstChar { it.lowercase() }, ", ")
     val fg = floatInk(); val path = remember { Path() }
     val front = remember { Ridge(-46f, 13f, 0.6f, 24f) }; val back = remember { Ridge(-86f, 10f, 2.4f, 9f) }
     Box(Modifier.fillMaxWidth().clipToBounds().drawBehind {
@@ -369,9 +372,9 @@ fun RiaHeader(stop: Stop, status: String, buses: List<Bus>, favorite: Boolean, g
             if (grabber) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp).size(38.dp, 5.dp).clip(CircleShape).background(fg.copy(alpha = 0.35f)))
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(top = 4.dp)) {
-                    Text(stop.name, Modifier.semantics { heading() }, color = fg, fontSize = 23.sp, lineHeight = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("Parada ${stop.id}, ${status.replaceFirstChar { it.lowercase() }}", color = fg, fontSize = 15.sp, fontFamily = Jakarta, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Ver la calle en Maps", Modifier.clip(CircleShape).clickable(onClick = onStreet).padding(vertical = 7.dp), color = floatAccent(), fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                    Text(title, Modifier.semantics { heading() }, color = fg, fontSize = 23.sp, lineHeight = 28.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(sub, color = fg, fontSize = 15.sp, fontFamily = TextFont, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("Ver la calle en Maps", Modifier.clip(CircleShape).clickable(onClick = onStreet).padding(vertical = 7.dp), color = floatAccent(), fontSize = 15.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
                 }
                 Row(Modifier.padding(start = 8.dp).clip(CircleShape).background(floatColor()).padding(horizontal = 4.dp)) {
                     Box(Modifier.size(46.dp).clip(CircleShape).clickable(onClick = onFavorite).semantics { contentDescription = if (favorite) "Quitar de favoritos" else "Añadir a favoritos" }, contentAlignment = Alignment.Center) { HeartIcon(favorite, fg) }
@@ -394,8 +397,8 @@ fun RiaBubble(res: BusResult, onClick: () -> Unit) {
                     Modifier.graphicsLayerBob(t, j).padding(bottom = 8.dp).height(38.dp).shadow(3.dp, RoundedCornerShape(11.dp)).background(Color.White, RoundedCornerShape(11.dp)).padding(2.5.dp).background(c, RoundedCornerShape(9.dp)).padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    Text(b.line, color = ink, fontSize = 15.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
-                    RollText(if (b.minutes < 1 && !res.rough) "Ya" else (if (res.rough) "~" else "") + b.minutes, Modifier.widthIn(min = 25.dp)) { Text(it, color = ink, fontSize = 20.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1) }
+                    LineText(b.line, ink, 15f)
+                    RollText(if (b.minutes < 1 && !res.rough) "Ya" else (if (res.rough) "~" else "") + b.minutes, Modifier.widthIn(min = 25.dp)) { Text(it, color = ink, fontSize = 20.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 1) }
                 }
                 Canvas(Modifier.matchParentSize()) { dpScene { w, h -> wheel(17f, h - 9f, 6f, t.floatValue); wheel(w - 17f, h - 9f, 6f, t.floatValue) } }
             }
@@ -431,7 +434,7 @@ fun BoxScope.RiaTrip(r: ActiveRoute, stops: List<Stop>, head: Dp) {
             listOf("Recorrido", "Mapa 3D").forEachIndexed { i, s ->
                 val on = RouteLive.full == (i == 1)
                 Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(on, role = Role.Tab) { RouteLive.full = i == 1 }, contentAlignment = Alignment.Center) {
-                    Text(s, color = if (on) Color.White else floatInk(), fontSize = 16.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                    Text(s, color = if (on) Color.White else floatInk(), fontSize = 16.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -451,7 +454,8 @@ private fun Way(r: ActiveRoute, list: List<RouteStop>, head: Dp, bar: Dp) {
         val to = (place(d).toInt() - 1).coerceAtLeast(0)
         if (!state.isScrollInProgress && mine - to <= 40) { if (calm) state.scrollToItem(to) else state.animateScrollToItem(to) }
     }
-    val sprites = remember(line, dens.density) { HashMap<Int, ImageBitmap>() }
+    val ctx = LocalContext.current
+    val sprites = remember(line, dens.density, lettering) { HashMap<Int, ImageBitmap>() }
     val back = remember { listOf(Ridge(0.30f, 10f, 2.2f, 5f), Ridge(0.56f, 12f, 0.9f, 9f), Ridge(0.80f, 12f, 3f, 13f)) }
     val hill = remember { Path() }; val seg = remember { Path() }; val part = remember { Path() }; val measure = remember { PathMeasure() }
     val rowPx = with(dens) { ROW.toPx() }; val topPx = with(dens) { top.toPx() }
@@ -489,7 +493,7 @@ private fun Way(r: ActiveRoute, list: List<RouteStop>, head: Dp, bar: Dp) {
                     val i = here.toInt().coerceAtMost(list.size - 2); make(i); measure.setPath(seg, false)
                     val at = measure.length * (here - i); val p = measure.getPosition(at); val g = measure.getTangent(at)
                     val b = Math.floorMod((atan2(g.y, g.x) / (2 * PI) * BUS_HEADINGS).roundToInt(), BUS_HEADINGS)
-                    val img = sprites.getOrPut(b) { busSprite(b, density * 1.25f, line = line).asImageBitmap() }
+                    val img = sprites.getOrPut(b) { busSprite(ctx, b, density * 1.25f, line = line).asImageBitmap() }
                     drawImage(img, Offset(p.x - img.width / 2f, p.y - img.height / 2f - 5 * density + if (v == 0f) 0f else sin(v * 14) * 0.4f * density))
                 }
             }
@@ -499,8 +503,8 @@ private fun Way(r: ActiveRoute, list: List<RouteStop>, head: Dp, bar: Dp) {
                 Box(Modifier.fillMaxWidth().height(ROW).padding(start = (wayX(i) + if (i % 2 == 0) 44 else 34).dp, end = 12.dp), contentAlignment = Alignment.CenterStart) {
                     val note = if (s.mine) (if (r.endDist == null) "Tu parada" else "Subes aquí") + (RouteLive.text.takeIf { it.isNotEmpty() && !it.startsWith("Sale") }?.let { ", ${it.replaceFirstChar { c -> c.lowercase() }}" } ?: "") else if (i == 0 && RouteLive.text.startsWith("Sale")) RouteLive.text else if (s.end) (if (r.endDist == null) "Última parada" else "Bajas aquí") else null
                     Column(Modifier.clip(RoundedCornerShape(13.dp)).background(floatColor().copy(alpha = if (s.mine) 1f else 0.93f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
-                        Text(s.name, color = floatInk(), fontSize = 15.5.sp, lineHeight = 19.sp, fontFamily = if (note != null) JakartaBold else Jakarta, fontWeight = if (note != null) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (note != null) Text(note, color = if (LocalNight.current) Color(0xFFFF9A8F) else Color(0xFFB3261C), fontSize = 14.sp, lineHeight = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(s.name, color = floatInk(), fontSize = 15.5.sp, lineHeight = 19.sp, fontFamily = if (note != null) TitleFont else TextFont, fontWeight = if (note != null) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (note != null) Text(note, color = if (LocalNight.current) Color(0xFFFF9A8F) else Color(0xFFB3261C), fontSize = 14.sp, lineHeight = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }

@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.3.6 · 30 de diciembre de 2026
+
+- **Letra nueva.** Toda la app pasa a Kanit y los números de los buses se ven con puntos, como en los paneles de las paradas.
+- **Tú eliges la letra.** En Ajustes puedes dejar Kanit y puntos, solo Kanit o la letra de antes, Jakarta.
+- **La calle, en grande.** Las paradas muestran primero la calle y debajo el número. En Ajustes puedes ponerlo al revés.
+- **Avisos.** En el diseño Clásico, el panel de avisos tiene el mismo cristal que la barra de abajo.
+
 ## 1.3.5 · 25 de diciembre de 2026
 
 - **Rutas a un punto del mapa.** Se elige la parada que mejor te deja en ese punto y se cuenta bien lo que andas al bajar.

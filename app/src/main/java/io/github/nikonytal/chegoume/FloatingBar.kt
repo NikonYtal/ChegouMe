@@ -86,14 +86,6 @@ fun barZone(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBotto
 @Composable
 fun BarSpacer() = Spacer(Modifier.height(barZone() + 12.dp))
 
-val Jakarta = if (android.os.Build.VERSION.SDK_INT >= 26) FontFamily(
-    Font(R.font.jakarta, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-) else FontFamily.Default
-
-val JakartaBold = if (android.os.Build.VERSION.SDK_INT >= 26) FontFamily(
-    Font(R.font.jakarta, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-) else FontFamily.Default
-
 @Composable
 fun FloatingBar(labels: List<String>, current: Int, enabled: Boolean, backdrop: Backdrop?, modifier: Modifier = Modifier, follow: () -> Float = { Float.NaN }, onSelect: (Int) -> Unit) {
     if (design != Design.Classic) { DesignBar(labels, current, enabled, modifier, follow, onSelect); return }
@@ -149,7 +141,7 @@ fun FloatingBar(labels: List<String>, current: Int, enabled: Boolean, backdrop: 
                 ) {
                     Box(Modifier.fastFrames().graphicsLayer { if (act.value < 1f) gesture(i, act.value * 0.9f) }) { PathIcon(if (on) TAB_ICONS_FILLED[i] else TAB_ICONS[i], tint, 25.dp) }
                     Spacer(Modifier.height(2.dp))
-                    Text(label, color = tint, fontSize = 11.5.sp, lineHeight = 15.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label, color = tint, fontSize = 11.5.sp, lineHeight = 15.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

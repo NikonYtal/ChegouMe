@@ -938,10 +938,12 @@ fun StopMap(
             Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = barZone() + 12.dp + (if (route != null) RouteLive.lift.floatValue else 0f).dp).fadeWithSheet().graphicsLayer { alpha = buttonsFade },
         )
         NoticeCard(
+            backdrop,
             Modifier.zIndex(10f).align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = barZone() + 12.dp),
             maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp, now = noticeNow,
         )
         NoticesPanel(
+            backdrop,
             Modifier.zIndex(10f).align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = barZone() + 12.dp),
             maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp, now = noticeNow,
         ) { n ->
@@ -1043,8 +1045,8 @@ private fun MapCredit(backdrop: Backdrop?, modifier: Modifier) {
             drawLine(muted, center.copy(y = center.y - 0.6.dp.toPx()), center.copy(y = center.y + 3.8.dp.toPx()), 1.8.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
         }
         if (open) Column(Modifier.padding(end = 15.dp)) {
-            Text("© OpenStreetMap", color = floatAccent(), fontSize = 12.5.sp, lineHeight = 16.sp, fontFamily = JakartaBold, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
-            Text("OpenMapTiles · OpenFreeMap", color = muted, fontSize = 10.5.sp, lineHeight = 14.sp, fontFamily = Jakarta, maxLines = 1)
+            Text("© OpenStreetMap", color = floatAccent(), fontSize = 12.5.sp, lineHeight = 16.sp, fontFamily = TitleFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+            Text("OpenMapTiles · OpenFreeMap", color = muted, fontSize = 10.5.sp, lineHeight = 14.sp, fontFamily = TextFont, maxLines = 1)
         }
     }
 }
@@ -1062,7 +1064,7 @@ private fun RouteLabel(r: ActiveRoute, backdrop: Backdrop?, onClose: () -> Unit)
         Column(Modifier.weight(1f).padding(vertical = 9.dp)) {
             Text(
                 if (foot) "A pie" else if (second != null) "Cambias en la parada ${r.destStop?.id}" else niceHeadsign(r.pattern.headsign),
-                color = ink, fontSize = 15.sp, lineHeight = 19.sp, fontFamily = Jakarta, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = ink, fontSize = 15.sp, lineHeight = 19.sp, fontFamily = TextFont, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
             Text(
                 if (foot) (if (r.stop.id < 0) "Hasta tu destino" else "Hasta la parada ${r.stop.id}")

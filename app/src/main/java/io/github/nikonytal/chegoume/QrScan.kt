@@ -182,7 +182,7 @@ fun QrScreen(stops: List<Stop>, onClose: () -> Unit, onStop: (Stop) -> Unit) {
         Column(Modifier.align(Alignment.TopCenter).offset(y = top + side + 26.dp).padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 message ?: "Apunta al QR de la parada", Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                color = Color.White, fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                color = Color.White, fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             )
         }
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {

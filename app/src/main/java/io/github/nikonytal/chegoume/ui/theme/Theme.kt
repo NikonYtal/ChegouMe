@@ -1,5 +1,6 @@
 package io.github.nikonytal.chegoume.ui.theme
 
+import io.github.nikonytal.chegoume.lettering
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -110,6 +111,6 @@ fun MyApplicationTheme(
             Design.Billete -> remember(darkTheme) { billeteColors(darkTheme) }
             Design.Ria -> remember(darkTheme) { riaColors(darkTheme) }
         },
-        typography = Typography,
+        typography = remember(lettering) { appTypography() },
     ) { CompositionLocalProvider(LocalNight provides darkTheme, content = content) }
 }

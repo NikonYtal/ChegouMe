@@ -56,8 +56,17 @@ fun Modifier.backdropSource(b: Backdrop?): Modifier = if (b == null) this else t
 fun Modifier.glass(b: Backdrop?, shape: Shape): Modifier {
     val dark = isDark()
     val edge = if (dark) Color(0x21FFFFFF) else Color(0xF2FFFFFF)
-    val base = this.shadow(12.dp, shape, ambientColor = Color(0xFF182856), spotColor = Color(0xFF182856))
-    if (b == null || Build.VERSION.SDK_INT < 31 || design != Design.Classic) return base.background(floatColor(), shape).border(1.dp, if (dark && design != Design.Billete) edge else Color.Transparent, shape)
+    val base = this.shadow(12.dp, shape, ambientColor = Color(0xFF182856), spotColor = Color(0xFF182856)).glassFill(b, shape)
+    if (!clearGlass(b)) return base.border(1.dp, if (dark && design != Design.Billete) edge else Color.Transparent, shape)
+    return base.border(1.dp, edge, shape)
+}
+
+private fun clearGlass(b: Backdrop?) = b != null && Build.VERSION.SDK_INT >= 31 && design == Design.Classic
+
+@Composable
+fun Modifier.glassFill(b: Backdrop?, shape: Shape = androidx.compose.ui.graphics.RectangleShape): Modifier {
+    if (b == null || Build.VERSION.SDK_INT < 31 || !clearGlass(b)) return background(floatColor(), shape)
+    val dark = isDark()
     val blurred = rememberGraphicsLayer()
     val r = with(LocalDensity.current) { 14.dp.toPx() }
     remember(blurred, r) {
@@ -68,13 +77,13 @@ fun Modifier.glass(b: Backdrop?, shape: Shape): Modifier {
     val tint = if (dark) Color(0xA8111930) else Color(0xB8FFFFFF)
     var pos by remember { mutableStateOf(Offset.Zero) }
     val path = remember { Path() }
-    return base.onGloballyPositioned { pos = it.positionInRoot() }.drawBehind {
+    return onGloballyPositioned { pos = it.positionInRoot() }.drawBehind {
         blurred.record {
             translate(b.origin.x - pos.x, b.origin.y - pos.y) { drawLayer(b.layer) }
         }
         path.rewind(); path.addOutline(shape.createOutline(size, layoutDirection, this))
         clipPath(path) { drawRect(floatBase(dark)); drawLayer(blurred); drawRect(tint) }
-    }.border(1.dp, edge, shape)
+    }
 }
 
 private fun floatBase(dark: Boolean) = if (dark) Color(0xFF111A33) else Color.White

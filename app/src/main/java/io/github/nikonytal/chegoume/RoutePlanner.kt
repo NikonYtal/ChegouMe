@@ -147,7 +147,7 @@ fun StopsTab(
 ) {
     val focus = LocalFocusManager.current
     Column(Modifier.fillMaxSize()) {
-        Text("Paradas", Modifier.padding(start = 20.dp, top = 10.dp).semantics { heading() }, color = floatInk(), fontSize = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+        Text("Paradas", Modifier.padding(start = 20.dp, top = 10.dp).semantics { heading() }, color = floatInk(), fontSize = 28.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
         BoxWithConstraints(
             Modifier.cascade(3, 0).padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().height(52.dp).appCard().padding(4.dp),
         ) {
@@ -160,7 +160,7 @@ fun StopsTab(
                     Box(
                         Modifier.weight(1f).fillMaxHeight().clip(corner(26)).clickable { focus.clearFocus(); ps.mode = i },
                         contentAlignment = Alignment.Center,
-                    ) { Text(t, color = c, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                    ) { Text(t, color = c, fontFamily = TextFont, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
                 }
             }
         }
@@ -324,7 +324,7 @@ private fun PlaceRow(ps: PlannerState, i: Int, onPickOnMap: (Int) -> Unit) {
             ) {
                 PathIcon(ICON_ME, accent(), 14.dp)
                 Spacer(Modifier.width(6.dp))
-                Text("Mi ubicación", color = accent(), fontSize = 13.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("Mi ubicación", color = accent(), fontSize = 13.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             IconTap(TAB_ICONS[2], "Elegir en el mapa", accent(), 21) { fm.clearFocus(); ps.editing = -1; onPickOnMap(i) }
         }

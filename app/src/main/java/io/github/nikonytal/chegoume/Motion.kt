@@ -242,9 +242,9 @@ fun NowText(color: Color, style: TextStyle) {
 
 @Composable
 fun LinePill(line: String, modifier: Modifier = Modifier) = Box(
-    modifier.height(30.dp).widthIn(min = 48.dp).clip(if (design == Design.Classic) CircleShape else corner(9)).background(colorFor(line)).padding(horizontal = 10.dp),
+    modifier.height(30.dp).widthIn(min = 48.dp).clip(if (design == Design.Classic) CircleShape else corner(9)).background(colorFor(line)).padding(horizontal = if (lettering == Lettering.Dots) 6.dp else 10.dp),
     contentAlignment = Alignment.Center,
-) { Text(line, color = inkOn(colorFor(line)), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+) { LineText(line, inkOn(colorFor(line)), 14f) }
 
 @Composable
 fun FlyingBadge() {

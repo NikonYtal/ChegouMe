@@ -81,6 +81,18 @@ class BusMotionTest {
         assertTrue(dateKey(c) == "20270105")
     }
 
+    @Test fun stopTitleOrder() {
+        val s = Stop(1680, "Avda. de Galicia (Parque)", 0.0, 0.0, emptyList()); val plain = Stop(7, "Rúa Nova", 0.0, 0.0, emptyList())
+        assertTrue(stopTitle(s, street = true) == ("Avda. de Galicia" to "Parada 1680 · Parque"))
+        assertTrue(stopTitle(s, street = false) == ("Parada 1680" to "Avda. de Galicia · Parque"))
+        assertTrue(stopTitle(plain, street = true) == ("Rúa Nova" to "Parada 7"))
+    }
+
+    @Test fun lineNumbersFitTheirBadges() {
+        assertTrue(dotSize("PSA1", 14f) * 0.84f * 4 <= 38f && dotSize("12B", 14f) * 0.84f * 3 <= 36f)
+        assertTrue(dotSize("12B", 11.5f) * 0.84f * 3 <= 36f)
+    }
+
     @Test fun walkLimit() = assertTrue(shortWalk(1) && shortWalk(5) && !shortWalk(6) && !shortWalk(null))
 
     @Test fun lastMinute() {

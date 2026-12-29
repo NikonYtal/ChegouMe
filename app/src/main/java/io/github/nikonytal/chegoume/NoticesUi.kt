@@ -1,5 +1,6 @@
 package io.github.nikonytal.chegoume
 
+import androidx.compose.foundation.border
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -175,7 +176,7 @@ fun NoticesButton(backdrop: Backdrop?, count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-fun NoticesPanel(modifier: Modifier, maxHeight: Dp, now: Long, onShow: (Notice) -> Unit) {
+fun NoticesPanel(backdrop: Backdrop?, modifier: Modifier, maxHeight: Dp, now: Long, onShow: (Notice) -> Unit) {
     BackHandler(enabled = Notices.open) { Notices.open = false }
     LaunchedEffect(Notices.open) { if (Notices.open) { launch { Notices.refreshBus() }; Notices.refreshTraffic(60_000L) } }
     val calm = Motion.calm(LocalContext.current)
@@ -202,11 +203,12 @@ fun NoticesPanel(modifier: Modifier, maxHeight: Dp, now: Long, onShow: (Notice) 
                         addRoundRect(RoundRect(mix(s.left, full.left, p), mix(s.top, full.top, p), mix(s.right, full.right, p), mix(s.bottom, full.bottom, p), CornerRadius(r)))
                     }
                 }
-                .background(floatColor()).graphicsLayer { alpha = part(Notices.morph.value, 0.35f, 0.85f) }
+                .glassFill(backdrop).graphicsLayer { alpha = part(Notices.morph.value, 0.35f, 0.85f) }
+                .border(1.dp, if (isDark()) Color(0x21FFFFFF) else Color(0xF2FFFFFF), RoundedCornerShape(30.dp))
                 .clickable(interactionSource = null, indication = null) {},
         ) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Avisos", Modifier.weight(1f).semantics { heading() }, color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = JakartaBold)
+                Text("Avisos", Modifier.weight(1f).semantics { heading() }, color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable { Notices.open = false }.semantics { contentDescription = "Cerrar avisos" }, contentAlignment = Alignment.Center) {
                     Text("✕", color = muted, fontSize = 17.sp)
                 }
@@ -264,7 +266,7 @@ private fun NoticeRow(n: Notice, index: Int, now: Long, ink: Color, muted: Color
 }
 
 @Composable
-fun NoticeCard(modifier: Modifier, maxHeight: Dp, now: Long) {
+fun NoticeCard(backdrop: Backdrop?, modifier: Modifier, maxHeight: Dp, now: Long) {
     BackHandler(enabled = Notices.card != null) { Notices.card = null }
     val shown = Notices.card?.let { id -> Notices.traffic.firstOrNull { it.id == id } }
     var last by remember { mutableStateOf<Notice?>(null) }
@@ -278,8 +280,8 @@ fun NoticeCard(modifier: Modifier, maxHeight: Dp, now: Long) {
         val n = last ?: return@AnimatedVisibility
         val ink = floatInk(); val muted = if (isDark()) Color(0xFFB4BEDA) else Color(0xFF4A5674)
         Column(
-            Modifier.fillMaxWidth().graphicsLayer { shadowElevation = 18.dp.toPx(); shape = RoundedCornerShape(28.dp); clip = true }
-                .background(floatColor()).clickable(interactionSource = null, indication = null) {}.heightIn(max = maxHeight),
+            Modifier.fillMaxWidth().glass(backdrop, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp))
+                .clickable(interactionSource = null, indication = null) {}.heightIn(max = maxHeight),
         ) {
             androidx.compose.animation.AnimatedContent(n, label = "aviso", transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, contentKey = { it.id }) { n ->
                 var more by remember { mutableStateOf(false) }
@@ -288,7 +290,7 @@ fun NoticeCard(modifier: Modifier, maxHeight: Dp, now: Long) {
                         Box(Modifier.size(44.dp).background(colorOf(n.kind), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { PathIcon(iconOf(n.kind), Color.White, 24.dp) }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f).padding(top = 1.dp)) {
-                            Text(n.title, color = ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, fontFamily = JakartaBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(n.title, color = ink, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             if (n.place.isNotEmpty()) Text(n.place, Modifier.padding(top = 2.dp), color = ink, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val time = whenText(n, now)
                             if (time.isNotEmpty()) Text(time, Modifier.padding(top = 2.dp), color = muted, fontSize = 13.sp, lineHeight = 17.sp)

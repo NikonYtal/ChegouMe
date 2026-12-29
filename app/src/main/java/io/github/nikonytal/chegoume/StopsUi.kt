@@ -62,19 +62,19 @@ fun Modifier.appCard(radius: Int = 28): Modifier {
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, color = floatInk(), fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+    Text(text, modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, color = floatInk(), fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
 
 @Composable
 fun PlainField(value: String, hint: String, modifier: Modifier = Modifier, focus: FocusRequester, onChange: (String) -> Unit) {
     val fm = LocalFocusManager.current
     BasicTextField(
         value, onChange, modifier.focusRequester(focus).semantics { contentDescription = hint }, singleLine = true,
-        textStyle = TextStyle(color = floatInk(), fontSize = 16.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold),
+        textStyle = TextStyle(color = floatInk(), fontSize = 16.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold),
         cursorBrush = SolidColor(accent()),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { fm.clearFocus() }),
         decorationBox = { inner ->
             Box(contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text(hint, color = mutedInk(), fontSize = 16.sp, fontFamily = Jakarta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (value.isEmpty()) Text(hint, color = mutedInk(), fontSize = 16.sp, fontFamily = TextFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 inner()
             }
         },
@@ -90,16 +90,16 @@ fun metersText(m: Int) = if (m >= 1000) "%.1f km".format(m / 1000.0) else "$m m"
 
 @Composable
 fun StopRow(stop: Stop, from: Pair<Double, Double>?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val (street, detail) = remember(stop.id) { splitName(stop.name) }
+    val (title, sub) = remember(stop.id, streetFirst) { stopTitle(stop) }
     Row(modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 18.dp, end = 18.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Parada ${stop.id}", color = floatInk(), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(street + (detail?.let { " · $it" } ?: ""), color = mutedInk(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = floatInk(), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = mutedInk(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (stop.lines.isNotEmpty()) Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val show = if (stop.lines.size <= 6) stop.lines else stop.lines.take(5)
                 show.forEach { l ->
-                    Box(Modifier.height(21.dp).clip(if (design == Design.Billete) corner(4) else CircleShape).background(colorFor(l)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(l, color = inkOn(colorFor(l)), fontSize = 11.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Box(Modifier.height(if (lettering == Lettering.Dots) 24.dp else 21.dp).clip(if (design == Design.Billete) corner(4) else CircleShape).background(colorFor(l)).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                        LineText(l, inkOn(colorFor(l)), if (lettering == Lettering.Dots) 13f else 11.5f)
                     }
                 }
                 if (show.size < stop.lines.size) Text("+${stop.lines.size - show.size}", color = mutedInk(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

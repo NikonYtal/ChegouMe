@@ -119,6 +119,14 @@ class Settings(context: Context) {
     var look: Design
         get() = Design.entries.firstOrNull { it.name == prefs.getString("diseno", null) } ?: Design.Classic
         set(value) = prefs.edit().putString("diseno", value.name).apply()
+
+    var lettering: Lettering
+        get() = Lettering.entries.firstOrNull { it.name == prefs.getString("letra", null) } ?: Lettering.Dots
+        set(value) = prefs.edit().putString("letra", value.name).apply()
+
+    var streetFirst: Boolean
+        get() = prefs.getBoolean("calle_primero", true)
+        set(value) = prefs.edit().putBoolean("calle_primero", value).apply()
 }
 
 class RoutePattern(val line: String, val headsign: String, val pts: List<Triple<Double, Double, Int>>, val stops: List<Pair<Int, Int>>)

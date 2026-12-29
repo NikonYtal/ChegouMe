@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
         val favorites = Favorites(this)
         val settings = Settings(this)
         design = settings.look
+        streetFirst = settings.streetFirst
+        lettering = settings.lettering
         val startDark = when (settings.themeMode) {
             ThemeMode.System -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -696,13 +698,9 @@ fun StopDetail(
 
 @Composable
 fun LineBadge(line: String) {
-    Text(
-        line,
-        color = if (design == Design.Classic) Color(0xFF222222) else inkOn(colorFor(line)),
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier
-            .background(colorFor(line), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+    LineText(
+        line, if (design == Design.Classic) Color(0xFF222222) else inkOn(colorFor(line)), 15f,
+        Modifier.background(colorFor(line), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 
@@ -786,7 +784,7 @@ fun TripResults(
             val bestBus = opts.minOfOrNull { it.totalMin }
             val onlyWalk = shortWalk(walk?.second)
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).padding(start = 4.dp), color = floatInk(), fontSize = 18.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+                Text(title, Modifier.weight(1f).padding(start = 4.dp), color = floatInk(), fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
                 if (!onlyWalk) Row(
                     Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -940,11 +938,12 @@ private fun StopHeader(stop: Stop, status: String, isFavorite: Boolean, showGrab
                 }
             }
             Spacer(Modifier.height(22.dp))
+            val (title, sub) = stopHeader(stop, status)
             RisingText(
-                stop.name, { part(show.value, 0.08f, 0.8f) }, maxLines = 2,
+                title, { part(show.value, 0.08f, 0.8f) }, maxLines = 2,
                 style = androidx.compose.material3.LocalTextStyle.current.copy(color = Color.White, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold),
             )
-            Text("Parada ${stop.id} · $status", color = Color(0xFFDBE3F5), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = part(show.value, 0.5f, 0.85f) })
+            Text(sub, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = Color(0xFFDBE3F5), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = part(show.value, 0.5f, 0.85f) })
         }
     }
 }

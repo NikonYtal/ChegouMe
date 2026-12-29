@@ -109,6 +109,6 @@ fun TopPill(backdrop: Backdrop?, modifier: Modifier = Modifier) {
                 append("Chegou"); pushStyle(androidx.compose.ui.text.SpanStyle(color = accent)); append("Me"); pop()
             }
         }
-        Text(name, Modifier.graphicsLayer { val v = part(Motion.pill.value, 0.35f, 0.95f); alpha = v; translationX = -(1f - v) * 16.dp.toPx() }, color = floatInk(), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = JakartaBold, letterSpacing = (-0.3).sp, maxLines = 1)
+        Text(name, Modifier.graphicsLayer { val v = part(Motion.pill.value, 0.35f, 0.95f); alpha = v; translationX = -(1f - v) * 16.dp.toPx() }, color = floatInk(), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = TitleFont, letterSpacing = (-0.3).sp, maxLines = 1)
     }
 }

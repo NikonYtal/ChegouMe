@@ -1,5 +1,6 @@
 package io.github.nikonytal.chegoume
 
+import androidx.compose.runtime.mutableStateOf
 import android.content.Context
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,6 +85,19 @@ fun splitName(name: String): Pair<String, String?> {
     return if (j > 0) name.substring(0, j).trim() to name.substring(j + 3).trim().ifBlank { null } else name to null
 }
 
+var streetFirst by mutableStateOf(true)
+
+fun stopTitle(stop: Stop, sep: String = " · ", street: Boolean = streetFirst): Pair<String, String> {
+    val (name, detail) = splitName(stop.name)
+    val id = "Parada ${stop.id}"; val tail = detail?.let { sep + it }.orEmpty()
+    return if (street) name to id + tail else id to name + tail
+}
+
+fun stopHeader(stop: Stop, status: String, sep: String = " · "): Pair<String, String> {
+    val id = "Parada ${stop.id}"
+    return if (streetFirst) stop.name to id + sep + status else id to stop.name + sep + status
+}
+
 @Composable
 fun FavoritesTab(page: Int, stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap: (Stop) -> Unit, onRemove: (Stop) -> Unit, onAdd: () -> Unit) {
     if (design == Design.Billete) { BilleteFavorites(stops, onOpen, onShowMap, onRemove, onAdd); return }
@@ -95,7 +109,7 @@ fun FavoritesTab(page: Int, stops: List<Stop>, onOpen: (Stop) -> Unit, onShowMap
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "titulo") {
-            Text("Favoritos", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = floatInk(), fontSize = 28.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold)
+            Text("Favoritos", Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, color = floatInk(), fontSize = 28.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold)
         }
         if (stops.isEmpty()) item(key = "vacio") {
             Text("Abre una parada y pulsa el corazón para tenerla aquí, con sus próximos buses.", Modifier.padding(horizontal = 4.dp, vertical = 8.dp), color = mutedInk(), fontSize = 16.sp, lineHeight = 23.sp)
@@ -122,7 +136,7 @@ private fun AddStop(text: String, modifier: Modifier, onClick: () -> Unit) {
     ) {
         PathIcon(ICON_PLUS, muted, 18.dp)
         Spacer(Modifier.width(9.dp))
-        Text(text, color = muted, fontSize = 15.sp, fontFamily = Jakarta, fontWeight = FontWeight.SemiBold)
+        Text(text, color = muted, fontSize = 15.sp, fontFamily = TextFont, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -133,15 +147,15 @@ private fun FavoriteCard(stop: Stop, rows: Int, modifier: Modifier, onOpen: () -
     val live = watchStop(stop.id, Motion.shown == 1, ahead = true)
     val buses = live.buses; val failed = live.failed; val theoretical = live.theoretical
     val shape = RoundedCornerShape(28.dp)
-    val (street, detail) = remember(stop.id) { splitName(stop.name) }
+    val (title, sub) = remember(stop.id, streetFirst) { stopTitle(stop) }
     Column(modifier.fillMaxWidth().shadow(if (isDark()) 0.dp else 6.dp, shape).clip(shape).background(cardColor()).clickable(onClickLabel = "Abrir la parada", onClick = onOpen)) {
         Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Image(painterResource(remember(stop.id) { StreetPhotos.of(appContext, stop.id) }), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x300A1122), Color(0x660A1122), Color(0xD90A1122)))))
             Row(Modifier.fillMaxWidth().heightIn(min = 104.dp).padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Text(street, color = Color.White, fontSize = 18.5.sp, lineHeight = 22.sp, fontFamily = JakartaBold, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("Parada ${stop.id}" + (detail?.let { " · $it" } ?: ""), Modifier.padding(top = 2.dp), color = Color(0xFFDBE3F5), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = Color.White, fontSize = 18.5.sp, lineHeight = 22.sp, fontFamily = TitleFont, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(sub, Modifier.padding(top = 2.dp), color = Color(0xFFDBE3F5), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
                 Glass("Ver en el mapa", onShowMap) { PathIcon(TAB_ICONS[2], Color.White, 21.dp) }

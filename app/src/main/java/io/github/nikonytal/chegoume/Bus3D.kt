@@ -24,8 +24,8 @@ private const val BUS_LIFT = 4f
 
 private class Pt(val x: Float, val y: Float)
 
-fun busSprite(bucket: Int, density: Float, braking: Boolean = false, line: String? = null): Bitmap {
-    if (line != null) return riaBus(bucket, density, braking, line)
+fun busSprite(context: Context, bucket: Int, density: Float, braking: Boolean = false, line: String? = null): Bitmap {
+    if (line != null) return riaBus(context, bucket, density, braking, line)
     return drawBus(bucket, density, braking, Color.rgb(245, 124, 0), BUS_W, BUS_L, BUS_H, 4.6f)
 }
 
@@ -112,7 +112,7 @@ private fun drawBus(bucket: Int, density: Float, braking: Boolean, paint: Int, w
     return bmp
 }
 
-private fun riaBus(bucket: Int, density: Float, braking: Boolean, line: String): Bitmap {
+private fun riaBus(context: Context, bucket: Int, density: Float, braking: Boolean, line: String): Bitmap {
     val color = colorFor(line)
     val body = drawBus(bucket, density, braking, color.toArgb(), 25f, 47f, 19f, 6.2f)
     val out = Bitmap.createBitmap(body.width, body.height, Bitmap.Config.ARGB_8888)
@@ -121,10 +121,11 @@ private fun riaBus(bucket: Int, density: Float, braking: Boolean, line: String):
     Canvas(solid).drawBitmap(body, 0f, 0f, Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 4f, -600f)) })
     for (i in 0 until 16) { val a = i * PI / 8; c.drawBitmap(solid, (cos(a) * 2.1 * density).toFloat(), (sin(a) * 2.1 * density).toFloat(), p) }
     c.drawBitmap(body, 0f, 0f, p)
-    p.typeface = android.graphics.Typeface.DEFAULT_BOLD; p.textAlign = Paint.Align.CENTER
-    p.textSize = (if (line.length > 3) 8.5f else if (line.length == 3) 10f else 12.5f) * density; p.color = inkOn(color).toArgb()
+    LineInk.set(p, context); p.textAlign = Paint.Align.CENTER
+    val dots = lettering == Lettering.Dots
+    p.textSize = (if (dots) (if (line.length > 3) 7f else if (line.length == 3) 9f else 12f) else if (line.length > 3) 8.5f else if (line.length == 3) 10f else 12.5f) * density; p.color = inkOn(color).toArgb()
     val k = density * 0.95f; val roof = body.height / 2f + 6 * density - (19f + BUS_LIFT) * k * 0.9f
-    c.drawText(line, body.width / 2f, roof + p.textSize * 0.36f, p)
+    c.drawText(line, body.width / 2f, roof + p.textSize * (if (dots) 0.49f else 0.36f), p)
     solid.recycle(); body.recycle()
     return out
 }
